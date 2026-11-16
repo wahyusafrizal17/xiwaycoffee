@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\BepService;
 use App\Services\DashboardService;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -23,7 +24,7 @@ class DashboardController extends Controller
             $period = 'day';
         }
         if (! in_array($period, ['day', 'month', 'year', 'range'], true)) {
-            $period = 'day';
+            $period = 'month';
         }
 
         $range = $dashboard->resolveRange([
@@ -42,9 +43,14 @@ class DashboardController extends Controller
             $tab = 'cafe';
         }
 
+        $showBep = $tab === 'cafe' && $request->user()->hasPermission('reports.view');
+
         return view('dashboard.index', [
             'metrics' => $dashboard->metrics($outletId, $range),
             'charts' => $dashboard->charts($outletId, $range, $tab),
+            'bep' => $showBep ? app(BepService::class)->calculate($outletId, $range) : null,
+            // Kasir melihat target cup hari ini, tidak ikut filter periode.
+            'todayTarget' => $tab === 'cafe' && ! $request->user()->hasPermission('reports.view') ? $dashboard->todayTarget($outletId) : null,
             'outletId' => $outletId,
             'tab' => $tab,
             'foodOnly' => $foodOnly,

@@ -128,6 +128,7 @@
                             <th>Tanggal setor</th>
                             <th>Periode</th>
                             <th class="text-right">Nominal</th>
+                            <th>Kepada</th>
                             <th>Keterangan</th>
                             <th>Oleh</th>
                         </tr>
@@ -144,12 +145,13 @@
                                     @endif
                                 </td>
                                 <td class="text-right font-medium tabular-nums">{{ money($settlement->amount) }}</td>
+                                <td class="text-[13px]">{{ $settlement->recipient ?: '—' }}</td>
                                 <td class="max-w-[280px] truncate text-[13px] text-muted">{{ $settlement->notes ?: '—' }}</td>
                                 <td class="text-[13px]">{{ $settlement->user?->name ?? '—' }}</td>
                             </tr>
                         @empty
                             <tr>
-                                <td colspan="5" class="py-16 text-center text-sm text-slate-400">Belum ada setoran tercatat.</td>
+                                <td colspan="6" class="py-16 text-center text-sm text-slate-400">Belum ada setoran tercatat.</td>
                             </tr>
                         @endforelse
                     </tbody>
@@ -220,6 +222,11 @@
                                 <input class="input" type="text" inputmode="numeric" autocomplete="off" required :value="format(paid)" @input="onPaid($event)" placeholder="Rp 0">
                                 <p class="mt-1 text-[12px] text-muted">Sisa setelah ini <span class="font-medium text-heading" x-text="'Rp ' + Math.max(0, {{ (float) $periodPayable }} - (Number(paid) || 0)).toLocaleString('id-ID')"></span>.</p>
                                 @error('amount')<p class="mt-1 text-sm text-red-600">{{ $message }}</p>@enderror
+                            </div>
+                            <div>
+                                <label class="label">Disetor kepada</label>
+                                <input class="input" type="text" name="recipient" value="{{ old('recipient') }}" placeholder="Nama mitra makanan" maxlength="120">
+                                @error('recipient')<p class="mt-1 text-sm text-red-600">{{ $message }}</p>@enderror
                             </div>
                             <div>
                                 <label class="label">Keterangan</label>

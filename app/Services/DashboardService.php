@@ -112,6 +112,11 @@ class DashboardService
         $otherExpenses = $opsSummary['expenses']->reject(fn ($expense) => in_array($expense->category, [ExpenseCategory::Salary, ExpenseCategory::Rent], true));
         $bopOther = round((float) $otherExpenses->sum('amount'), 2);
         $operational = round($bopOther + $salary + $rent, 2);
+        // Pemisahan untuk tooltip omzet bersih: biaya tetap keluar penuh di awal bulan, variabel ikut penjualan.
+        $fixedCategories = BepService::fixedCategories();
+        $opsFixed = round($salary + $rent + (float) $otherExpenses
+            ->filter(fn ($expense) => in_array($expense->category?->value, $fixedCategories, true))
+            ->sum('amount'), 2);
         $serviceFee = round((float) (clone $this->validOrders($outletId, $range))->sum('tax_amount'), 2);
         $net = round($opsSales - $operational, 2);
         $shareBase = round($sales - $serviceFee - $bop, 2);
@@ -124,7 +129,7 @@ class DashboardService
 
         $paymentTotals = $this->paymentTotals($outletId, $range);
         $paymentGap = round($paymentTotals['total'] - $gross, 2);
-        $drinkDailyTarget = (int) config('pos.drink_daily_target', 50);
+        $drinkDailyTarget = (int) setting('drink_daily_target', 0) ?: (int) config('pos.drink_daily_target', 50);
         $days = max(1, (int) Carbon::parse($range['from'])->startOfDay()->diffInDays(Carbon::parse($range['to'])->startOfDay()) + 1);
         $drinkTarget = $drinkDailyTarget * $days;
 
@@ -149,6 +154,8 @@ class DashboardService
             'rent' => $rent,
             'bop_other' => $bopOther,
             'operational' => $operational,
+            'ops_fixed' => $opsFixed,
+            'ops_variable' => round($operational - $opsFixed, 2),
             'expense_groups' => $this->expenseGroups($otherExpenses, $salary, $rent, $operational),
             'net' => $net,
             'share_base' => $shareBase,
@@ -318,8 +325,45 @@ class DashboardService
         ];
     }
 
+    /** Jam tutup cafe (WIB), dipakai untuk menghitung sisa waktu mengejar target harian. */
+    public const CLOSING_HOUR = 22;
+
+    /**
+     * Target cup minuman hari ini (WIB) untuk kasir: BEP per hari bulan berjalan, tidak ikut filter periode.
+     * Bila BEP tidak bisa dihitung (harga di bawah HPP atau belum ada data), pakai target minuman bawaan.
+     */
+    public function todayTarget(?int $outletId): array
+    {
+        $now = Carbon::now('Asia/Jakarta');
+        $today = $now->toDateString();
+        [, $cups] = $this->drinkSales(['outlet_id' => $outletId, 'from' => $today, 'to' => $today]);
+        $manual = (int) setting('drink_daily_target', 0);
+        $bep = $manual > 0 ? null : app(BepService::class)->calculate($outletId, $this->monthRange($now->format('Y-m')))['bep'];
+        $fromBep = $bep && $bep['reachable'] && $bep['day'] > 0;
+        $target = match (true) {
+            $manual > 0 => $manual,
+            $fromBep => (int) ceil($bep['day']),
+            default => (int) config('pos.drink_daily_target', 50),
+        };
+        $remaining = max(0, $target - (int) $cups);
+        $hoursLeft = max(0, round(self::CLOSING_HOUR - ($now->hour + $now->minute / 60), 1));
+
+        return [
+            'date_label' => $now->locale('id')->translatedFormat('l, d F Y'),
+            'from_bep' => $fromBep,
+            'cups' => (int) $cups,
+            'target' => $target,
+            'remaining' => $remaining,
+            'percent' => $target > 0 ? min(100, (int) round($cups / $target * 100)) : 100,
+            'reached' => $remaining === 0,
+            'hours_left' => $hoursLeft,
+            'per_hour' => $remaining > 0 && $hoursLeft > 0 ? (int) ceil($remaining / $hoursLeft) : null,
+            'closing' => sprintf('%02d.00', self::CLOSING_HOUR),
+        ];
+    }
+
     /** Omzet cafe: semua order lunas dikurangi setoran makanan. */
-    protected function cafeSales(?int $outletId, array $range): float
+    public function cafeSales(?int $outletId, array $range): float
     {
         $filters = ['outlet_id' => $outletId, 'from' => $range['from'], 'to' => $range['to']];
         $food = $this->excludeCancelledFood($this->reports->foodSetoran($filters), $filters);
@@ -329,7 +373,7 @@ class DashboardService
     }
 
     /** Saldo rekening saat ini, sama dengan halaman Keuangan → Rekening. */
-    protected function bankBalance(?int $outletId): float
+    public function bankBalance(?int $outletId): float
     {
         $bank = app(BankAccountService::class);
         $outlets = $outletId ? [$outletId] : BankAccount::query()->pluck('outlet_id')->all();
@@ -343,7 +387,7 @@ class DashboardService
     /**
      * Gaji bulanan karyawan aktif.
      */
-    protected function fixedSalary(?int $outletId, array $range): float
+    public function fixedSalary(?int $outletId, array $range): float
     {
         $monthly = Employee::query()
             ->when($outletId, fn ($q) => $q->where('outlet_id', $outletId))
@@ -413,7 +457,7 @@ class DashboardService
      *
      * @return array{rows: list<array{hour: int, label: string, avg: float}>, days: int, peak: ?array, quiet: ?array}
      */
-    protected function arrivalHours(?int $outletId, array $range): array
+    public function arrivalHours(?int $outletId, array $range): array
     {
         $counts = array_fill(0, 24, 0);
         foreach ((clone $this->validOrders($outletId, $range))->pluck('created_at') as $at) {
@@ -446,7 +490,7 @@ class DashboardService
         ];
     }
 
-    protected function days(array $range): int
+    public function days(array $range): int
     {
         return max(1, (int) Carbon::parse($range['from'])->startOfDay()->diffInDays(Carbon::parse($range['to'])->startOfDay()) + 1);
     }
@@ -476,7 +520,7 @@ class DashboardService
     /**
      * @return \Illuminate\Support\Collection<int, object{name: string, qty: float|int, total: float|int, profit: float|int}>
      */
-    protected function topProducts(?int $outletId, array $range, string $kind)
+    public function topProducts(?int $outletId, array $range, string $kind)
     {
         $net = order_item_net_total_sql();
         $drinkNames = collect(drink_category_names())
@@ -566,7 +610,7 @@ class DashboardService
     /**
      * Order lunas yang tidak dibatalkan, pada tanggal order yang sama dengan kartu lain.
      */
-    protected function validOrders(?int $outletId, array $range)
+    public function validOrders(?int $outletId, array $range)
     {
         return Order::query()
             ->when($outletId, fn ($q) => $q->where('outlet_id', $outletId))
@@ -580,7 +624,7 @@ class DashboardService
      * @param  array{sales: float, commission: float, setoran: float, rows: mixed}  $food
      * @return array{sales: float, commission: float, setoran: float, rows: mixed}
      */
-    protected function excludeCancelledFood(array $food, array $filters): array
+    public function excludeCancelledFood(array $food, array $filters): array
     {
         $cancelled = (float) OrderItem::query()
             ->join('orders', 'orders.id', '=', 'order_items.order_id')
@@ -608,7 +652,7 @@ class DashboardService
     /**
      * @return array{0: float, 1: float}
      */
-    protected function drinkSales(array $filters): array
+    public function drinkSales(array $filters): array
     {
         $row = OrderItem::query()
             ->join('orders', 'orders.id', '=', 'order_items.order_id')
@@ -645,7 +689,7 @@ class DashboardService
     /**
      * @return array{period: string, from: string, to: string, label: string, month: string}
      */
-    protected function monthRange(string $month): array
+    public function monthRange(string $month): array
     {
         $start = Carbon::createFromFormat('!Y-m', $month)->startOfMonth();
         $end = (clone $start)->endOfMonth();

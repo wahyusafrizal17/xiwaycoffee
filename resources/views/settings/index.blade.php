@@ -50,6 +50,41 @@
                 </div>
             </section>
 
+            <section>
+                <h6 class="text-sm font-semibold text-heading">Analisa BEP</h6>
+                <p class="mb-4 mt-1 text-[13px] text-muted">Dipakai kartu BEP cup di dashboard.</p>
+                <div class="grid gap-4 sm:grid-cols-2">
+                    <div class="sm:col-span-2">
+                        <label class="label">Target cup minuman per hari</label>
+                        <input class="input sm:max-w-xs" type="number" step="1" min="1" max="1000" name="drink_daily_target" value="{{ $settings['drink_daily_target'] }}" placeholder="Kosong = otomatis dari BEP">
+                        <p class="mt-1 text-[12px] text-muted">Dipakai popup target kasir dan kartu Target minuman. Kosongkan agar target kasir mengikuti BEP per hari secara otomatis.</p>
+                        @error('drink_daily_target')<p class="mt-1 text-sm text-red-600">{{ $message }}</p>@enderror
+                    </div>
+                    <div>
+                        <label class="label">Hari operasional per bulan</label>
+                        <input class="input" type="number" step="1" min="1" max="31" name="bep_operating_days" value="{{ $settings['bep_operating_days'] }}">
+                        @error('bep_operating_days')<p class="mt-1 text-sm text-red-600">{{ $message }}</p>@enderror
+                    </div>
+                    <div>
+                        <label class="label">Buffer target harian (%)</label>
+                        <input class="input" type="number" step="1" min="0" max="200" name="bep_buffer_percent" value="{{ $settings['bep_buffer_percent'] }}">
+                        @error('bep_buffer_percent')<p class="mt-1 text-sm text-red-600">{{ $message }}</p>@enderror
+                    </div>
+                </div>
+                <input type="hidden" name="bep_fixed_present" value="1">
+                <p class="mb-2 mt-5 text-[13px] font-medium text-heading">Kategori BOP yang termasuk biaya tetap</p>
+                <p class="mb-3 text-[12px] text-muted">Yang tidak dicentang dianggap biaya variabel. HPP minuman selalu variabel.</p>
+                <div class="grid gap-2 sm:grid-cols-3">
+                    @foreach ($expenseCategories as $category)
+                        <label class="flex items-center gap-2 text-[13px] text-heading">
+                            <input type="checkbox" name="bep_fixed_categories[]" value="{{ $category->value }}" @checked(in_array($category->value, $fixedCategories, true))>
+                            {{ $category->label() }}
+                        </label>
+                    @endforeach
+                </div>
+                @error('bep_fixed_categories')<p class="mt-1 text-sm text-red-600">{{ $message }}</p>@enderror
+            </section>
+
             <section x-data="{ phones: @js(array_values($kitchenPhones)) }">
                 <h6 class="text-sm font-semibold text-heading">WhatsApp dapur</h6>
                 <p class="mb-4 mt-1 text-[13px] text-muted">Pesanan dapur dikirim ke semua nomor ini.</p>

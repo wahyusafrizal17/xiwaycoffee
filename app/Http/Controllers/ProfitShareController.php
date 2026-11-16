@@ -211,6 +211,7 @@ class ProfitShareController extends Controller
             'to' => ['required', 'date', 'after_or_equal:from'],
             'settled_on' => ['required', 'date'],
             'amount' => ['nullable', 'numeric', 'min:1'],
+            'recipient' => ['nullable', 'string', 'max:120'],
             'notes' => ['nullable', 'string', 'max:255'],
         ], [
             'amount.min' => 'Jumlah disetor minimal 1.',
@@ -225,6 +226,7 @@ class ProfitShareController extends Controller
             $data['to'],
             $data['notes'] ?? null,
             isset($data['amount']) ? (float) $data['amount'] : null,
+            $data['recipient'] ?? null,
         );
 
         return redirect()->route('reports.setoran', [

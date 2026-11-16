@@ -443,7 +443,7 @@ class ReportService
             ->sum('amount'), 2);
     }
 
-    public function settleFoodSetoran(int $outletId, int $userId, string $settledOn, string $from, string $to, ?string $notes = null, ?float $amount = null): FoodSettlement
+    public function settleFoodSetoran(int $outletId, int $userId, string $settledOn, string $from, string $to, ?string $notes = null, ?float $amount = null, ?string $recipient = null): FoodSettlement
     {
         $due = (float) $this->foodSetoran([
             'outlet_id' => $outletId,
@@ -494,6 +494,7 @@ class ReportService
             'period_from' => $from,
             'period_to' => $to,
             'amount' => $amount,
+            'recipient' => $recipient,
             'notes' => $notes,
         ]);
 
@@ -502,7 +503,7 @@ class ReportService
             $amount,
             BankMovementType::FoodSettlement,
             $settlement,
-            $notes ?: 'Setoran makanan mitra',
+            $notes ?: 'Setoran makanan'.($recipient ? ' ke '.$recipient : ' mitra'),
             $settledOn,
             $userId,
         );
