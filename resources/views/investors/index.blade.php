@@ -83,8 +83,8 @@
                         @forelse ($bopItems as $index => $item)
                             <tr>
                                 <td>{{ $item['name'] }}</td>
-                                <td>{{ $item['period'] === 'year' ? 'Tahunan' : 'Bulanan' }}</td>
-                                <td class="text-right">{{ money($item['amount']) }}{{ $item['period'] === 'year' ? '/thn' : '/bln' }}</td>
+                                <td>{{ bop_period_label($item['period']) }}</td>
+                                <td class="text-right">{{ money($item['amount']) }}{{ ['year' => '/thn', 'once' => ' (sekali beli)'][$item['period']] ?? '/bln' }}</td>
                                 <td class="text-right">{{ money($item['monthly']) }}</td>
                                 <td class="col-actions">
                                     <button
@@ -335,6 +335,7 @@
                                 <select class="input" name="period" x-model="bopPeriod" required>
                                     <option value="month">Bulanan</option>
                                     <option value="year">Tahunan</option>
+                                    <option value="once">Sekali beli</option>
                                 </select>
                                 @error('period') <p class="mt-1 text-xs text-brand">{{ $message }}</p> @enderror
                             </div>

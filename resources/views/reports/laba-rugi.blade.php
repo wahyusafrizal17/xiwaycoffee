@@ -19,9 +19,7 @@
         $barBase = max($s['omzet'], $s['hpp'] + $s['operational'], 0.01);
         $structure = [
             ['label' => 'HPP', 'amount' => $s['hpp'], 'color' => 'bg-[#c2410c]'],
-            ['label' => 'BOP', 'amount' => $s['bop'], 'color' => 'bg-[#a16207]'],
-            ['label' => 'Gaji karyawan', 'amount' => $s['salary'], 'color' => 'bg-heading'],
-            ['label' => 'Sewa ruko', 'amount' => $s['rent'], 'color' => 'bg-[#6b635c]'],
+            ['label' => 'Biaya operasional', 'amount' => $s['operational'], 'color' => 'bg-heading'],
         ];
     @endphp
 
@@ -57,7 +55,7 @@
                         <span class="rounded-full bg-white/10 px-2.5 py-1 font-medium text-white/70">{{ $netChange >= 0 ? '▲' : '▼' }} {{ $pct(abs($netChange)) }} dari {{ $p['label'] }}</span>
                     @endif
                 </div>
-                <p class="mt-5 text-[12px] text-white/40">Omzet cafe − HPP − BOP − gaji karyawan − sewa ruko.</p>
+                <p class="mt-5 text-[12px] text-white/40">Omzet cafe − HPP resep − biaya operasional.</p>
             </div>
             <div class="grid grid-cols-2 border-t border-white/10 lg:border-l lg:border-t-0">
                 <div class="border-b border-r border-white/10 p-6">
@@ -110,6 +108,9 @@
             @endif
             <div class="{{ $total }}"><span>Penjualan kotor</span><span class="tabular-nums">{{ money($s['gross']) }}</span></div>
             <div class="{{ $line }} text-muted"><span>Dikurangi setoran makanan ke vendor ({{ 100 - (int) config('pos.food_cafe_percent', 10) }}%)</span><span class="tabular-nums">−{{ money($s['setoran']) }}</span></div>
+            @if ($s['service'] + $s['other'] != 0)
+                <div class="{{ $line }} text-muted"><span>Dikurangi charge layanan &amp; penyesuaian (bukan omzet cafe)</span><span class="tabular-nums">−{{ money($s['service'] + $s['other']) }}</span></div>
+            @endif
             <div class="{{ $total }} !border-heading"><span>Omzet cafe</span><span class="tabular-nums">{{ money($s['omzet']) }}</span></div>
             <p class="-mt-1 text-[11px] text-muted">Termasuk komisi makanan {{ money($s['commission']) }}. Diskon yang sudah diberikan {{ money($s['discount']) }}.</p>
 
@@ -127,14 +128,10 @@
 
             <p class="{{ $section }}">Biaya operasional</p>
             @foreach ($s['bop_rows'] as $row)
-                <div class="{{ $line }}"><span>{{ $row['label'] }} <span class="text-[11px] text-muted">· {{ $row['count'] }} catatan BOP</span></span><span class="tabular-nums">{{ money($row['total']) }}</span></div>
+                <div class="{{ $line }}"><span>{{ $row['label'] }} <span class="text-[11px] text-muted">· {{ $row['note'] }}</span></span><span class="tabular-nums">{{ money($row['total']) }}</span></div>
             @endforeach
-            <div class="{{ $line }}"><span>Gaji karyawan <span class="text-[11px] text-muted">· gaji tetap karyawan aktif</span></span><span class="tabular-nums">{{ money($s['salary']) }}</span></div>
-            <div class="{{ $line }}"><span>Sewa ruko <span class="text-[11px] text-muted">· sewa per tahun ÷ 12</span></span><span class="tabular-nums">{{ money($s['rent']) }}</span></div>
             <div class="{{ $total }}"><span>Total biaya operasional</span><span class="flex gap-4 tabular-nums"><span class="text-[12px] font-normal text-muted">{{ $pct($share($s['operational'])) }}</span>{{ money($s['operational']) }}</span></div>
-            @if ($s['skipped_fixed'] > 0)
-                <p class="-mt-1 text-[11px] text-muted">BOP kategori Gaji dan Sewa {{ money($s['skipped_fixed']) }} tidak dihitung lagi, karena sudah memakai nilai tetap di atas.</p>
-            @endif
+            <p class="-mt-1 text-[11px] text-muted">Dari menu Biaya Operasional{{ $s['cost_months'] < 0.999 ? ', prorata '.number_format($s['cost_months'] * 100, 0, ',', '.').'% bulan (hari berjalan)' : '' }}. Catatan BOP bulan ini {{ money($s['bop_recorded']) }} adalah realisasi kas; bahan baku sudah masuk lewat HPP, jadi tidak dihitung dua kali.</p>
 
             <div class="mt-4 flex items-baseline justify-between gap-4 rounded-xl px-4 py-4 text-[16px] font-bold {{ $s['net'] < 0 ? 'bg-brand-soft text-brand' : 'bg-[#eaf6ee] text-[#166534]' }}">
                 <span>Laba bersih <span class="ml-1 text-[12px] font-semibold">{{ $s['status'] }}</span></span>

@@ -13,6 +13,7 @@ use App\Services\DiscountService;
 use App\Services\EscPosPrinter;
 use App\Services\OrderService;
 use App\Services\PrinterRoutingService;
+use App\Services\ProductPriceService;
 use App\Services\TableService;
 use App\Services\WaCloudService;
 use Barryvdh\DomPDF\Facade\Pdf;
@@ -30,6 +31,9 @@ class PosController extends Controller
     public function index(Request $request, DiscountService $discounts): View
     {
         abort_unless($request->user()->hasPermission('pos.access'), 403);
+
+        // Harga terjadwal yang sudah jatuh tempo langsung berlaku, tanpa menunggu cron.
+        app(ProductPriceService::class)->applyDue();
 
         $outletId = current_outlet_id();
 

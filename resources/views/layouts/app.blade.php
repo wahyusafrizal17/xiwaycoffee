@@ -64,9 +64,11 @@
                                 ['label' => 'Setoran Kas', 'route' => 'bank.deposits.create', 'perm' => 'bop.manage', 'icon' => 'clipboard'],
                                 ['label' => 'BOP', 'route' => 'reports.expenses', 'perm' => 'bop.manage', 'icon' => 'clipboard'],
                                 ['label' => 'Laba Rugi', 'route' => 'reports.laba-rugi', 'perm' => 'reports.view', 'icon' => 'chart'],
+                                ['label' => 'HPP & Biaya', 'route' => 'hpp.index', 'perm' => 'reports.view', 'icon' => 'chart', 'active' => 'hpp.*'],
                                 ['label' => 'Investor', 'route' => 'investors.index', 'perm' => 'reports.view', 'icon' => 'user'],
                             ]],
                             ['label' => 'Laporan', 'route' => 'reports.sales', 'perm' => 'reports.view', 'exact' => true, 'icon' => 'chart', 'children' => [
+                                ['label' => 'Laporan Detail', 'route' => 'dashboard.detail', 'perm' => 'reports.view', 'icon' => 'chart'],
                                 ['label' => 'Penjualan', 'route' => 'reports.sales', 'perm' => 'reports.view', 'icon' => 'chart'],
                                 ['label' => 'Produk', 'route' => 'reports.products', 'perm' => 'reports.view', 'icon' => 'products'],
                                 ['label' => 'Setoran Makanan', 'route' => 'reports.setoran', 'perms' => ['reports.view', 'reports.food'], 'icon' => 'clipboard'],
@@ -117,7 +119,7 @@
                             @if ($canSee($item))
                                 @php
                                     $children = $item['children'] ?? [];
-                                    $childRoutes = collect($children)->pluck('route')->all();
+                                    $childRoutes = collect($children)->map(fn ($child) => $child['active'] ?? $child['route'])->all();
                                     $parentPattern = empty($item['exact'])
                                         ? str($item['route'])->beforeLast('.')->append('.*')->toString()
                                         : $item['route'];
@@ -142,8 +144,8 @@
                                                 @endphp
                                                 @if ($childPerms === [] || collect($childPerms)->contains(fn ($perm) => auth()->user()->hasPermission($perm)))
                                                     @php
-                                                        $otherChildren = array_values(array_diff($childRoutes, [$child['route']]));
-                                                        $childActive = request()->routeIs($child['route'])
+                                                        $otherChildren = array_values(array_diff($childRoutes, [$child['active'] ?? $child['route']]));
+                                                        $childActive = request()->routeIs($child['active'] ?? $child['route'])
                                                             || ($child['route'] === $item['route']
                                                                 && request()->routeIs($parentPattern)
                                                                 && ($otherChildren === [] || ! request()->routeIs(...$otherChildren)));

@@ -151,6 +151,8 @@ class OrderService
                 'name' => $name,
                 'quantity' => $qty,
                 'unit_price' => $price,
+                // Snapshot HPP saat transaksi, supaya laporan lama tidak berubah saat resep/harga bahan diubah.
+                'unit_cost' => (float) ($product->cost ?? 0),
                 'discount_amount' => 0,
                 'tax_amount' => 0,
                 'total' => $price * $qty,

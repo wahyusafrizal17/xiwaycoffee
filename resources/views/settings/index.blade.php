@@ -39,20 +39,8 @@
             </section>
 
             <section>
-                <h6 class="text-sm font-semibold text-heading">Sewa ruko</h6>
-                <p class="mb-4 mt-1 text-[13px] text-muted">Masuk operasional dashboard per bulan, yaitu nilai per tahun dibagi 12.</p>
-                <div class="grid gap-4 sm:grid-cols-2">
-                    <div>
-                        <label class="label">Sewa per tahun (Rp)</label>
-                        <input class="input" type="number" step="1" min="0" name="rent_yearly" value="{{ $settings['rent_yearly'] }}">
-                        @error('rent_yearly')<p class="mt-1 text-sm text-red-600">{{ $message }}</p>@enderror
-                    </div>
-                </div>
-            </section>
-
-            <section>
                 <h6 class="text-sm font-semibold text-heading">Analisa BEP</h6>
-                <p class="mb-4 mt-1 text-[13px] text-muted">Dipakai kartu BEP cup di dashboard.</p>
+                <p class="mb-4 mt-1 text-[13px] text-muted">Dipakai halaman HPP, kartu BEP cup, dan target kasir. Biaya operasionalnya diatur di Keuangan → HPP &amp; Biaya.</p>
                 <div class="grid gap-4 sm:grid-cols-2">
                     <div class="sm:col-span-2">
                         <label class="label">Target cup minuman per hari</label>
@@ -61,7 +49,13 @@
                         @error('drink_daily_target')<p class="mt-1 text-sm text-red-600">{{ $message }}</p>@enderror
                     </div>
                     <div>
-                        <label class="label">Hari operasional per bulan</label>
+                        <label class="label">Target gelas minuman per hari (biaya ops per gelas)</label>
+                        <input class="input" type="number" step="1" min="1" max="1000" name="ops_cups_per_day" value="{{ $settings['ops_cups_per_day'] }}">
+                        <p class="mt-1 text-[12px] text-muted">Biaya ops per gelas = biaya operasional per bulan ÷ (target ini × hari buka).</p>
+                        @error('ops_cups_per_day')<p class="mt-1 text-sm text-red-600">{{ $message }}</p>@enderror
+                    </div>
+                    <div>
+                        <label class="label">Hari buka per bulan</label>
                         <input class="input" type="number" step="1" min="1" max="31" name="bep_operating_days" value="{{ $settings['bep_operating_days'] }}">
                         @error('bep_operating_days')<p class="mt-1 text-sm text-red-600">{{ $message }}</p>@enderror
                     </div>
@@ -71,18 +65,6 @@
                         @error('bep_buffer_percent')<p class="mt-1 text-sm text-red-600">{{ $message }}</p>@enderror
                     </div>
                 </div>
-                <input type="hidden" name="bep_fixed_present" value="1">
-                <p class="mb-2 mt-5 text-[13px] font-medium text-heading">Kategori BOP yang termasuk biaya tetap</p>
-                <p class="mb-3 text-[12px] text-muted">Yang tidak dicentang dianggap biaya variabel. HPP minuman selalu variabel.</p>
-                <div class="grid gap-2 sm:grid-cols-3">
-                    @foreach ($expenseCategories as $category)
-                        <label class="flex items-center gap-2 text-[13px] text-heading">
-                            <input type="checkbox" name="bep_fixed_categories[]" value="{{ $category->value }}" @checked(in_array($category->value, $fixedCategories, true))>
-                            {{ $category->label() }}
-                        </label>
-                    @endforeach
-                </div>
-                @error('bep_fixed_categories')<p class="mt-1 text-sm text-red-600">{{ $message }}</p>@enderror
             </section>
 
             <section x-data="{ phones: @js(array_values($kitchenPhones)) }">

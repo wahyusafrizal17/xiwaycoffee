@@ -76,9 +76,9 @@ class ReportService
             ->leftJoin('products', 'products.id', '=', 'order_items.product_id')
             ->where('orders.payment_status', PaymentStatus::Paid->value)
             ->when(filled($filters['outlet_id'] ?? null), fn ($q) => $q->where('orders.outlet_id', $filters['outlet_id']))
-            ->when(filled($filters['from'] ?? null), fn ($q) => $q->whereDate('orders.created_at', '>=', $filters['from']))
-            ->when(filled($filters['to'] ?? null), fn ($q) => $q->whereDate('orders.created_at', '<=', $filters['to']))
-            ->selectRaw('COALESCE(SUM(order_items.quantity * COALESCE(products.cost, 0)), 0) as total')
+            ->when(filled($filters['from'] ?? null), fn ($q) => $q->where('orders.created_at', '>=', wib_start($filters['from'])))
+            ->when(filled($filters['to'] ?? null), fn ($q) => $q->where('orders.created_at', '<', wib_end($filters['to'])))
+            ->selectRaw('COALESCE(SUM(order_items.quantity * COALESCE(order_items.unit_cost, products.cost, 0)), 0) as total')
             ->value('total');
 
         $bopQuery = OperatingExpense::query()
@@ -177,8 +177,8 @@ class ReportService
             ->with(['product', 'outlet', 'user', 'unit'])
             ->when($filters['outlet_id'] ?? null, fn ($q, $id) => $q->where('outlet_id', $id))
             ->when($filters['type'] ?? null, fn ($q, $t) => $q->where('type', $t))
-            ->when($filters['from'] ?? null, fn ($q, $d) => $q->whereDate('created_at', '>=', $d))
-            ->when($filters['to'] ?? null, fn ($q, $d) => $q->whereDate('created_at', '<=', $d))
+            ->when($filters['from'] ?? null, fn ($q, $d) => $q->where('created_at', '>=', wib_start($d)))
+            ->when($filters['to'] ?? null, fn ($q, $d) => $q->where('created_at', '<', wib_end($d)))
             ->when($filters['search'] ?? null, fn ($q, $s) => $q->where(function ($q) use ($s) {
                 $q->where('reference_number', 'like', "%{$s}%")
                     ->orWhereHas('product', fn ($p) => $p->where('name', 'like', "%{$s}%"));
@@ -193,8 +193,8 @@ class ReportService
         return Waste::query()
             ->with(['product', 'outlet', 'user'])
             ->when($filters['outlet_id'] ?? null, fn ($q, $id) => $q->where('outlet_id', $id))
-            ->when($filters['from'] ?? null, fn ($q, $d) => $q->whereDate('created_at', '>=', $d))
-            ->when($filters['to'] ?? null, fn ($q, $d) => $q->whereDate('created_at', '<=', $d))
+            ->when($filters['from'] ?? null, fn ($q, $d) => $q->where('created_at', '>=', wib_start($d)))
+            ->when($filters['to'] ?? null, fn ($q, $d) => $q->where('created_at', '<', wib_end($d)))
             ->latest()
             ->paginate(20)
             ->withQueryString();
@@ -292,8 +292,8 @@ class ReportService
             ->join('discounts', 'discounts.id', '=', 'orders.discount_id')
             ->where('orders.payment_status', PaymentStatus::Paid->value)
             ->when(filled($filters['outlet_id'] ?? null), fn ($q) => $q->where('orders.outlet_id', $filters['outlet_id']))
-            ->when(filled($filters['from'] ?? null), fn ($q) => $q->whereDate('orders.created_at', '>=', $filters['from']))
-            ->when(filled($filters['to'] ?? null), fn ($q) => $q->whereDate('orders.created_at', '<=', $filters['to']))
+            ->when(filled($filters['from'] ?? null), fn ($q) => $q->where('orders.created_at', '>=', wib_start($filters['from'])))
+            ->when(filled($filters['to'] ?? null), fn ($q) => $q->where('orders.created_at', '<', wib_end($filters['to'])))
             ->selectRaw('COUNT(orders.id) as usage_count, COALESCE(SUM(orders.discount_amount), 0) as discount, COALESCE(SUM(orders.grand_total), 0) as sales')
             ->first();
 
@@ -303,8 +303,8 @@ class ReportService
             ->where('orders.payment_status', PaymentStatus::Paid->value)
             ->whereNotNull('order_items.bundle_id')
             ->when(filled($filters['outlet_id'] ?? null), fn ($q) => $q->where('orders.outlet_id', $filters['outlet_id']))
-            ->when(filled($filters['from'] ?? null), fn ($q) => $q->whereDate('orders.created_at', '>=', $filters['from']))
-            ->when(filled($filters['to'] ?? null), fn ($q) => $q->whereDate('orders.created_at', '<=', $filters['to']))
+            ->when(filled($filters['from'] ?? null), fn ($q) => $q->where('orders.created_at', '>=', wib_start($filters['from'])))
+            ->when(filled($filters['to'] ?? null), fn ($q) => $q->where('orders.created_at', '<', wib_end($filters['to'])))
             ->selectRaw('COALESCE(SUM(order_items.quantity), 0) as qty, COALESCE(SUM(order_items.total), 0) as sales')
             ->first();
 
@@ -341,8 +341,8 @@ class ReportService
             ->join('discounts', 'discounts.id', '=', 'orders.discount_id')
             ->where('orders.payment_status', PaymentStatus::Paid->value)
             ->when(filled($filters['outlet_id'] ?? null), fn ($q) => $q->where('orders.outlet_id', $filters['outlet_id']))
-            ->when(filled($filters['from'] ?? null), fn ($q) => $q->whereDate('orders.created_at', '>=', $filters['from']))
-            ->when(filled($filters['to'] ?? null), fn ($q) => $q->whereDate('orders.created_at', '<=', $filters['to']))
+            ->when(filled($filters['from'] ?? null), fn ($q) => $q->where('orders.created_at', '>=', wib_start($filters['from'])))
+            ->when(filled($filters['to'] ?? null), fn ($q) => $q->where('orders.created_at', '<', wib_end($filters['to'])))
             ->when($withColumnFilters && filled($name), fn ($q) => $q->where('discounts.name', 'like', '%'.$name.'%'));
     }
 
@@ -356,8 +356,8 @@ class ReportService
             ->where('orders.payment_status', PaymentStatus::Paid->value)
             ->whereNotNull('order_items.bundle_id')
             ->when(filled($filters['outlet_id'] ?? null), fn ($q) => $q->where('orders.outlet_id', $filters['outlet_id']))
-            ->when(filled($filters['from'] ?? null), fn ($q) => $q->whereDate('orders.created_at', '>=', $filters['from']))
-            ->when(filled($filters['to'] ?? null), fn ($q) => $q->whereDate('orders.created_at', '<=', $filters['to']))
+            ->when(filled($filters['from'] ?? null), fn ($q) => $q->where('orders.created_at', '>=', wib_start($filters['from'])))
+            ->when(filled($filters['to'] ?? null), fn ($q) => $q->where('orders.created_at', '<', wib_end($filters['to'])))
             ->when($withColumnFilters && filled($name), fn ($q) => $q->where('bundles.name', 'like', '%'.$name.'%'));
     }
 
@@ -371,8 +371,8 @@ class ReportService
             ->leftJoin('categories', 'categories.id', '=', 'products.category_id')
             ->where('orders.payment_status', PaymentStatus::Paid->value)
             ->when(filled($filters['outlet_id'] ?? null), fn ($q) => $q->where('orders.outlet_id', $filters['outlet_id']))
-            ->when(filled($filters['from'] ?? null), fn ($q) => $q->whereDate('orders.created_at', '>=', $filters['from']))
-            ->when(filled($filters['to'] ?? null), fn ($q) => $q->whereDate('orders.created_at', '<=', $filters['to']))
+            ->when(filled($filters['from'] ?? null), fn ($q) => $q->where('orders.created_at', '>=', wib_start($filters['from'])))
+            ->when(filled($filters['to'] ?? null), fn ($q) => $q->where('orders.created_at', '<', wib_end($filters['to'])))
             ->when($withColumnFilters && filled($name), fn ($q) => $q->whereRaw('COALESCE(categories.name, "Tanpa kategori") LIKE ?', ['%'.$name.'%']));
     }
 
@@ -385,8 +385,8 @@ class ReportService
             ->where('orders.payment_status', PaymentStatus::Paid->value)
             ->whereRaw("({$food}) > 0")
             ->when(filled($filters['outlet_id'] ?? null), fn ($q) => $q->where('orders.outlet_id', $filters['outlet_id']))
-            ->when(filled($filters['from'] ?? null), fn ($q) => $q->whereDate('orders.created_at', '>=', $filters['from']))
-            ->when(filled($filters['to'] ?? null), fn ($q) => $q->whereDate('orders.created_at', '<=', $filters['to']))
+            ->when(filled($filters['from'] ?? null), fn ($q) => $q->where('orders.created_at', '>=', wib_start($filters['from'])))
+            ->when(filled($filters['to'] ?? null), fn ($q) => $q->where('orders.created_at', '<', wib_end($filters['to'])))
             ->selectRaw('order_items.name as name')
             ->selectRaw('SUM(order_items.quantity) as qty')
             ->selectRaw("SUM({$food}) as sales")
@@ -519,8 +519,8 @@ class ReportService
             ->join('orders', 'orders.id', '=', 'order_items.order_id')
             ->where('orders.payment_status', PaymentStatus::Paid->value)
             ->when(filled($filters['outlet_id'] ?? null), fn ($q) => $q->where('orders.outlet_id', $filters['outlet_id']))
-            ->when(filled($filters['from'] ?? null), fn ($q) => $q->whereDate('orders.created_at', '>=', $filters['from']))
-            ->when(filled($filters['to'] ?? null), fn ($q) => $q->whereDate('orders.created_at', '<=', $filters['to']))
+            ->when(filled($filters['from'] ?? null), fn ($q) => $q->where('orders.created_at', '>=', wib_start($filters['from'])))
+            ->when(filled($filters['to'] ?? null), fn ($q) => $q->where('orders.created_at', '<', wib_end($filters['to'])))
             ->when($withColumnFilters && filled($name), fn ($q) => $q->where('order_items.name', 'like', '%'.$name.'%'));
     }
 
@@ -531,8 +531,8 @@ class ReportService
         return Order::query()
             ->where('payment_status', PaymentStatus::Paid->value)
             ->when(filled($filters['outlet_id'] ?? null), fn ($q) => $q->where('outlet_id', $filters['outlet_id']))
-            ->when(filled($filters['from'] ?? null), fn ($q) => $q->whereDate('created_at', '>=', $filters['from']))
-            ->when(filled($filters['to'] ?? null), fn ($q) => $q->whereDate('created_at', '<=', $filters['to']))
+            ->when(filled($filters['from'] ?? null), fn ($q) => $q->where('created_at', '>=', wib_start($filters['from'])))
+            ->when(filled($filters['to'] ?? null), fn ($q) => $q->where('created_at', '<', wib_end($filters['to'])))
             ->when($withColumnFilters && filled($number), fn ($q) => $q->where('order_number', 'like', '%'.$number.'%'))
             ->when($withColumnFilters && filled($filters['customer'] ?? null), function ($q) use ($filters) {
                 $q->whereHas('customer', fn ($customer) => $customer->where('name', 'like', '%'.$filters['customer'].'%'));

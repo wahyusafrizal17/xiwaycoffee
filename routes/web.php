@@ -3,6 +3,7 @@
 use App\Http\Controllers\AlertController;
 use App\Http\Controllers\AttendanceController;
 use App\Http\Controllers\AuditLogController;
+use App\Http\Controllers\HppController;
 use App\Http\Controllers\Auth\ForgotPasswordController;
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\Auth\ResetPasswordController;
@@ -74,6 +75,7 @@ Route::middleware(['auth', 'active', 'outlet'])->group(function () {
     Route::post('/logout', [LoginController::class, 'destroy'])->name('logout');
 
     Route::get('/dashboard', DashboardController::class)->name('dashboard');
+    Route::get('/laporan/detail', [DashboardController::class, 'detail'])->name('dashboard.detail');
 
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::put('/profile', [ProfileController::class, 'update'])->name('profile.update');
@@ -227,6 +229,22 @@ Route::middleware(['auth', 'active', 'outlet'])->group(function () {
     Route::get('/keuangan/setoran-kas', [BankAccountController::class, 'createDeposit'])->name('bank.deposits.create');
     Route::post('/keuangan/setoran-kas', [BankAccountController::class, 'storeDeposit'])->name('bank.deposits.store');
     Route::post('/keuangan/rekening/koreksi', [BankAccountController::class, 'storeAdjustment'])->name('bank.adjustments.store');
+
+    Route::prefix('/keuangan/hpp')->name('hpp.')->group(function () {
+        Route::get('/', [HppController::class, 'index'])->name('index');
+        Route::get('/bahan', [HppController::class, 'ingredients'])->name('ingredients');
+        Route::post('/bahan', [HppController::class, 'storeIngredient'])->name('ingredients.store');
+        Route::put('/bahan/{ingredient}', [HppController::class, 'updateIngredient'])->name('ingredients.update');
+        Route::delete('/bahan/{ingredient}', [HppController::class, 'destroyIngredient'])->name('ingredients.destroy');
+        Route::get('/resep', [HppController::class, 'recipes'])->name('recipes');
+        Route::put('/resep/{menu}', [HppController::class, 'saveRecipe'])->name('recipes.save');
+        Route::get('/biaya', [HppController::class, 'costs'])->name('costs');
+        Route::post('/biaya', [HppController::class, 'storeCost'])->name('costs.store');
+        Route::delete('/biaya', [HppController::class, 'destroyCost'])->name('costs.destroy');
+        Route::get('/harga', [HppController::class, 'prices'])->name('prices');
+        Route::post('/harga', [HppController::class, 'schedulePrices'])->name('prices.schedule');
+        Route::delete('/harga/{price}', [HppController::class, 'cancelPrice'])->name('prices.cancel');
+    });
 
     Route::get('/investors', [InvestorController::class, 'index'])->name('investors.index');
     Route::post('/investors', [InvestorController::class, 'store'])->name('investors.store');

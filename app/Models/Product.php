@@ -13,7 +13,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 
 #[Fillable([
     'sku', 'name', 'category_id', 'unit_id', 'type', 'bom_level', 'description', 'image',
-    'price', 'cost', 'consignment_commission', 'is_sellable', 'is_stockable', 'is_active', 'is_recommended',
+    'price', 'cost', 'purchase_price', 'pack_size', 'excluded_from_ops', 'consignment_commission', 'is_sellable', 'is_stockable', 'is_active', 'is_recommended',
     'minimum_stock', 'reorder_level', 'maximum_stock', 'station', 'prep_minutes',
 ])]
 class Product extends Model
@@ -25,7 +25,10 @@ class Product extends Model
         return [
             'type' => ProductType::class,
             'price' => 'decimal:2',
-            'cost' => 'decimal:2',
+            'cost' => 'decimal:6',
+            'purchase_price' => 'decimal:2',
+            'pack_size' => 'decimal:4',
+            'excluded_from_ops' => 'boolean',
             'consignment_commission' => 'decimal:2',
             'is_sellable' => 'boolean',
             'is_stockable' => 'boolean',
@@ -65,6 +68,16 @@ class Product extends Model
     public function boms(): HasMany
     {
         return $this->hasMany(Bom::class);
+    }
+
+    public function prices(): HasMany
+    {
+        return $this->hasMany(ProductPrice::class);
+    }
+
+    public function costHistories(): HasMany
+    {
+        return $this->hasMany(ProductCostHistory::class);
     }
 
     public function activeBom(): ?Bom

@@ -45,8 +45,8 @@ class OrderController extends Controller
                 fn ($q) => $q->where('status', $request->status),
                 fn ($q) => $q->whereNotIn('status', $pending),
             )
-            ->whereDate('created_at', '>=', $range['from'])
-            ->whereDate('created_at', '<=', $range['to'])
+            ->where('created_at', '>=', wib_start($range['from']))
+            ->where('created_at', '<', wib_end($range['to']))
             ->when($request->order_number, fn ($q, $s) => $q->where('order_number', 'like', "%{$s}%"))
             ->when($request->outlet_id, fn ($q, $id) => $q->where('outlet_id', $id))
             ->when($request->customer, fn ($q, $s) => $q->whereHas('customer', fn ($c) => $c->where('name', 'like', "%{$s}%")))
@@ -60,8 +60,8 @@ class OrderController extends Controller
 
         $counted = Order::query()
             ->whereNotIn('status', $pending)
-            ->whereDate('created_at', '>=', $range['from'])
-            ->whereDate('created_at', '<=', $range['to']);
+            ->where('created_at', '>=', wib_start($range['from']))
+            ->where('created_at', '<', wib_end($range['to']));
 
         $paid = (clone $counted)
             ->where('payment_status', PaymentStatus::Paid->value)
@@ -79,9 +79,10 @@ class OrderController extends Controller
             ]),
             'stats' => [
                 'total' => (clone $counted)->count(),
+                'paid' => (clone $paid)->count(),
                 'revenue' => round((float) (clone $paid)->sum('grand_total'), 2),
                 'discount' => round((float) (clone $paid)->sum('discount_amount'), 2),
-                'today' => Order::query()->whereNotIn('status', $pending)->whereDate('created_at', today())->count(),
+                'today' => Order::query()->whereNotIn('status', $pending)->where('created_at', '>=', wib_start(now('Asia/Jakarta')))->where('created_at', '<', wib_end(now('Asia/Jakarta')))->count(),
                 'kitchen' => Order::query()->whereIn('status', [
                     OrderStatus::New->value,
                     OrderStatus::Processing->value,

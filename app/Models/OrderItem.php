@@ -11,7 +11,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 #[Fillable([
     'order_id', 'product_id', 'product_variant_id', 'bundle_id', 'bundle_picks', 'batch_id', 'name',
-    'quantity', 'unit_price', 'discount_amount', 'tax_amount', 'total', 'consignment_commission',
+    'quantity', 'unit_price', 'unit_cost', 'discount_amount', 'tax_amount', 'total', 'consignment_commission',
     'notes', 'station', 'status', 'sent_at', 'printed_at', 'confirmed_by', 'confirmed_at',
 ])]
 class OrderItem extends Model
@@ -25,6 +25,7 @@ class OrderItem extends Model
         return [
             'quantity' => 'decimal:3',
             'unit_price' => 'decimal:2',
+            'unit_cost' => 'decimal:6',
             'discount_amount' => 'decimal:2',
             'tax_amount' => 'decimal:2',
             'total' => 'decimal:2',

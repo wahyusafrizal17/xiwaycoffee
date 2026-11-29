@@ -2,7 +2,6 @@
 
 namespace App\Services;
 
-use App\Enums\ExpenseCategory;
 use App\Enums\OrderStatus;
 use App\Enums\PaymentStatus;
 use App\Models\Employee;
@@ -17,24 +16,12 @@ use Illuminate\Support\Carbon;
  */
 class BepService
 {
-    /** Biaya tetap bulanan bila belum diatur di Settings: hanya gaji karyawan dan sewa ruko. */
-    public const FIXED_DEFAULT = ['gaji', 'sewa'];
-
     public const DAYS_PER_MONTH = 365.25 / 12;
 
     public function __construct(
         protected DashboardService $dashboard,
         protected ReportService $reports,
     ) {}
-
-    /** @return list<string> */
-    public static function fixedCategories(): array
-    {
-        $raw = setting('bep_fixed_categories');
-        $list = $raw === null || $raw === '' ? self::FIXED_DEFAULT : explode(',', (string) $raw);
-
-        return array_values(array_filter($list, fn ($slug) => ExpenseCategory::tryFrom($slug) !== null));
-    }
 
     public static function operatingDays(): int
     {
@@ -59,6 +46,7 @@ class BepService
         $monthStats = $this->monthStats($outletId, $monthRange, $elapsed, $daysInMonth, $isCurrent);
         $fixed = $this->fixedCosts($outletId, $month);
         $bep = $this->breakEven($averages, $fixed['total'], $monthStats['cups'], $elapsed, $daysInMonth);
+        $bep['cash_month'] = $bep['reachable'] ? (int) ceil(max(0, $fixed['cash_total'] - $averages['commission_month']) / $bep['margin']) : null;
 
         return [
             'month_label' => $monthRange['label'],
@@ -121,8 +109,7 @@ class BepService
         $omzet = $this->dashboard->cafeSales($outletId, $range);
         $food = $this->dashboard->excludeCancelledFood($this->reports->foodSetoran($filters), $filters);
         $orders = (int) (clone $this->dashboard->validOrders($outletId, $range))->count();
-        $price = $cups > 0 ? $drinks / $cups : 0.0;
-        $hpp = $cups > 0 ? $this->drinkHpp($outletId, $range) / $cups : 0.0;
+        [$price, $hpp] = $this->mixAverages($outletId, $range);
 
         return [
             'since' => $since->toDateString(),
@@ -141,22 +128,30 @@ class BepService
     }
 
     /**
-     * HPP minuman dari cost (resep) produk × qty terjual, bukan dari belanja bahan baku.
+     * Harga jual dan HPP per cup rata-rata tertimbang komposisi penjualan aktual:
+     * Σ(qty menu × harga/HPP resep saat ini) ÷ Σ qty. Produk bebas biaya ops (Air Mineral) tidak ikut.
+     *
+     * @return array{0: float, 1: float}
      */
-    protected function drinkHpp(?int $outletId, array $range): float
+    protected function mixAverages(?int $outletId, array $range): array
     {
-        return (float) OrderItem::query()
+        $rows = OrderItem::query()
             ->join('orders', 'orders.id', '=', 'order_items.order_id')
             ->join('products', 'products.id', '=', 'order_items.product_id')
             ->join('categories', 'categories.id', '=', 'products.category_id')
             ->where('orders.payment_status', PaymentStatus::Paid->value)
             ->where('orders.status', '!=', OrderStatus::Cancelled->value)
             ->when($outletId, fn ($q) => $q->where('orders.outlet_id', $outletId))
-            ->whereDate('orders.created_at', '>=', $range['from'])
-            ->whereDate('orders.created_at', '<=', $range['to'])
+            ->where('orders.created_at', '>=', wib_start($range['from']))
+            ->where('orders.created_at', '<', wib_end($range['to']))
             ->whereIn('categories.name', drink_category_names())
-            ->selectRaw('COALESCE(SUM(order_items.quantity * COALESCE(products.cost, 0)), 0) as total')
-            ->value('total');
+            ->where('products.excluded_from_ops', false)
+            ->selectRaw('SUM(order_items.quantity) as qty, SUM(order_items.quantity * products.price) as price, SUM(order_items.quantity * products.cost) as hpp')
+            ->first();
+
+        $qty = (float) ($rows->qty ?? 0);
+
+        return $qty > 0 ? [(float) $rows->price / $qty, (float) $rows->hpp / $qty] : [0.0, 0.0];
     }
 
     protected function monthStats(?int $outletId, array $monthRange, int $elapsed, int $daysInMonth, bool $isCurrent): array
@@ -177,52 +172,40 @@ class BepService
     }
 
     /**
-     * Anggaran biaya tetap sebulan per kategori, dan yang sudah dibayar di bulan itu.
-     * Gaji dan sewa pakai nilai tetap; kategori lain memakai rata-rata bulan-bulan sebelumnya.
+     * Biaya operasional sebulan dari modul Biaya Operasional, dan yang sudah dibayar di bulan itu
+     * (dicocokkan dengan catatan BOP per kategori). Barang sekali beli adalah penyusutan, bukan tagihan tunai.
      */
     public function fixedCosts(?int $outletId, Carbon $month): array
     {
         $start = $month->copy()->startOfMonth();
         $end = $month->copy()->endOfMonth();
-        $categories = self::fixedCategories();
-
-        $expenses = OperatingExpense::query()
+        $paidByCategory = OperatingExpense::query()
             ->when($outletId, fn ($q) => $q->where('outlet_id', $outletId))
-            ->whereIn('category', $categories)
+            ->whereDate('spent_on', '>=', $start->toDateString())
             ->whereDate('spent_on', '<=', $end->toDateString())
-            ->get(['category', 'amount', 'spent_on']);
-        $paid = $expenses->filter(fn ($expense) => $expense->spent_on->gte($start))
-            ->groupBy(fn ($expense) => $expense->category->value)
-            ->map(fn ($rows) => (float) $rows->sum('amount'));
-        $before = $expenses->filter(fn ($expense) => $expense->spent_on->lt($start));
-        $historyStart = $before->min('spent_on');
-        $historyMonths = $historyStart ? Carbon::parse($historyStart)->startOfDay()->diffInDays($start) / self::DAYS_PER_MONTH : 0;
-        $history = $before->groupBy(fn ($expense) => $expense->category->value)
-            ->map(fn ($rows) => (float) $rows->sum('amount'));
+            ->get(['category', 'amount'])
+            ->groupBy(fn ($expense) => $expense->category?->value)
+            ->map(fn ($rows) => (float) $rows->sum('amount'))
+            ->all();
 
         $rows = [];
-        foreach ($categories as $slug) {
-            $category = ExpenseCategory::from($slug);
-            $budget = match ($category) {
-                ExpenseCategory::Salary => $this->dashboard->fixedSalary($outletId, ['period' => 'month', 'from' => $start->toDateString(), 'to' => $end->toDateString()]),
-                ExpenseCategory::Rent => (float) setting('rent_yearly', DashboardService::RENT_YEARLY) / 12,
-                // Belum ada riwayat sebulan penuh: pakai yang sudah keluar bulan ini.
-                default => $historyMonths >= 1 ? ($history[$slug] ?? 0) / $historyMonths : ($paid[$slug] ?? 0),
-            };
-            $spent = (float) ($paid[$slug] ?? 0);
-            if ($budget <= 0 && $spent <= 0) {
-                continue;
+        foreach (bop_items() as $item) {
+            $budget = (float) $item['monthly'];
+            $paid = 0.0;
+            if ($item['cash']) {
+                // Pembayaran satu kategori dipakai untuk menutup biaya dengan kategori yang sama secara berurutan.
+                $available = $paidByCategory[$item['category']] ?? 0.0;
+                $paid = min($budget, $available);
+                $paidByCategory[$item['category']] = $available - $paid;
             }
 
             $rows[] = [
-                'label' => match ($category) {
-                    ExpenseCategory::Salary => 'Gaji karyawan',
-                    ExpenseCategory::Rent => 'Sewa ruko',
-                    default => $category->label(),
-                },
+                'label' => $item['name'],
+                'period' => $item['period'],
+                'cash' => $item['cash'],
                 'budget' => round($budget, 2),
-                'paid' => round($spent, 2),
-                'unpaid' => round(max(0, $budget - $spent), 2),
+                'paid' => round($paid, 2),
+                'unpaid' => $item['cash'] ? round(max(0, $budget - $paid), 2) : 0.0,
             ];
         }
 
@@ -231,6 +214,7 @@ class BepService
         return [
             'rows' => $rows,
             'total' => round(array_sum(array_column($rows, 'budget')), 2),
+            'cash_total' => round(array_sum(array_column(array_filter($rows, fn ($row) => $row['cash']), 'budget')), 2),
             'unpaid' => round(array_sum(array_column($rows, 'unpaid')), 2),
         ];
     }
@@ -269,6 +253,9 @@ class BepService
             'remaining_cups' => $remainingCups,
             'remaining_days' => $remainingDays,
             'needed_per_day' => $remainingDays > 0 ? round($remainingCups / $remainingDays, 1) : null,
+            // Kekurangan rata-rata cup/hari terhadap BEP (lebih realistis daripada mengejar sisa hari).
+            'pace_day' => $elapsed > 0 ? round($cups / $elapsed, 1) : 0.0,
+            'shortfall_per_day' => $elapsed > 0 ? round(max(0, $day - $cups / $elapsed), 1) : round($day, 1),
             'progress' => $month > 0 ? min(100, round($cups / $month * 100, 1)) : 100,
             'expected_percent' => $month > 0 ? min(100, round($expected / $month * 100, 1)) : 0,
             'target_day' => round($day * (1 + self::bufferPercent() / 100), 1),

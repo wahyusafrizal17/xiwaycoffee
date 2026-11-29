@@ -55,7 +55,8 @@ class Bom extends Model
 
         $yield = max((float) $this->yield_percentage, 1) / 100;
 
-        return round($total / $yield, 2);
+        // Presisi 6 desimal sama dengan HppService, supaya HPP resep cocok dengan Excel.
+        return round($total / $yield, 6);
     }
 
     public function applyToProduct(): void

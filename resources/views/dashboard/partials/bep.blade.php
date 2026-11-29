@@ -29,6 +29,7 @@
     </p>
 
     <div class="grid gap-5 xl:grid-cols-2">
+        @unless ($detail ?? false)
         {{-- BEP cup --}}
         <div class="{{ $card }} flex flex-col">
             <div class="dash-head">
@@ -70,10 +71,8 @@
                         Sudah BEP, untung {{ money($b['profit']) }}
                     @elseif ($b['status'] === 'yellow')
                         On track, kurang {{ qty($b['remaining_cups']) }} cup
-                    @elseif ($b['needed_per_day'] !== null)
-                        Di bawah BEP, perlu rata-rata {{ $num($b['needed_per_day']) }} cup/hari di sisa {{ $b['remaining_days'] }} hari
                     @else
-                        Di bawah BEP, kurang {{ qty($b['remaining_cups']) }} cup di bulan ini
+                        Di bawah BEP, kurang {{ $num($b['shortfall_per_day']) }} cup/hari dari rata-rata BEP
                     @endif
                 </div>
 
@@ -83,8 +82,8 @@
                         <p class="mt-1 text-[17px] font-bold tabular-nums text-heading">{{ qty($b['remaining_cups']) }}</p>
                     </div>
                     <div class="rounded-xl bg-[#faf7f3] p-3">
-                        <p class="text-muted">Perlu per hari</p>
-                        <p class="mt-1 text-[17px] font-bold tabular-nums text-heading">{{ $b['needed_per_day'] === null ? '—' : $num($b['needed_per_day']) }}</p>
+                        <p class="text-muted">Kurang per hari</p>
+                        <p class="mt-1 text-[17px] font-bold tabular-nums text-heading">{{ $num($b['shortfall_per_day']) }}</p>
                     </div>
                     <div class="rounded-xl bg-[#faf7f3] p-3">
                         <p class="text-muted">Rata-rata sekarang</p>
@@ -93,7 +92,8 @@
                 </div>
 
                 <p class="mt-auto pt-4 text-[11px] leading-relaxed text-muted">
-                    (Biaya tetap {{ money($bep['fixed']['total']) }} − komisi makanan rata-rata {{ money($avg['commission_month']) }}) ÷ margin kontribusi {{ money($b['margin']) }}/cup.
+                    (Biaya operasional {{ money($bep['fixed']['total']) }} − komisi makanan rata-rata {{ money($avg['commission_month']) }}) ÷ margin kontribusi {{ money($b['margin']) }}/cup (rata-rata tertimbang komposisi penjualan, HPP resep).
+                    BEP tunai tanpa penyusutan: {{ qty($b['cash_month']) }} cup/bulan.
                     Per hari dibagi {{ $bep['operating_days'] }} hari operasional.
                 </p>
             @endif
@@ -142,6 +142,7 @@
                 @endif
             </div>
         </div>
+        @endunless
 
         {{-- Rata-rata per bulan --}}
         <div class="{{ $card }} flex flex-col">

@@ -18,7 +18,7 @@
 
     <form
         method="GET"
-        action="{{ route('dashboard') }}"
+        action="{{ route(($detail ?? false) ? 'dashboard.detail' : 'dashboard') }}"
         class="mb-5 flex flex-wrap items-end gap-3"
         x-data="dashboardFilter(@js([
             'period' => $filterPeriod,
@@ -103,10 +103,10 @@
 
     @php
         $sections = array_filter([
-            'ringkasan' => 'Ringkasan',
+            'ringkasan' => ($detail ?? false) ? null : 'Ringkasan',
             'bep' => $bep ? 'Analisa BEP' : null,
             'penjualan' => 'Penjualan',
-            'operasional' => $isCafe && $showFinance ? 'Operasional & bagi hasil' : null,
+            'operasional' => $isCafe && $showFinance ? (($detail ?? false) ? 'Operasional' : 'Operasional & bagi hasil') : null,
             'pembayaran' => $isCafe ? 'Pembayaran & pelanggan' : null,
         ]);
     @endphp
@@ -116,6 +116,13 @@
         @endforeach
     </nav>
 
+    @if ($detail ?? false)
+        <div class="mb-2">
+            <p class="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted">Laporan</p>
+            <h1 class="mt-1 font-serif text-[1.75rem] font-semibold leading-none text-heading">Laporan Detail</h1>
+            <p class="mt-2 text-[13px] text-muted">Tren, jam kedatangan, pembayaran, simulasi BEP, dan rincian biaya. Ringkasan utama ada di <a href="{{ route('dashboard') }}" class="font-semibold text-brand hover:underline">Dashboard</a>.</p>
+        </div>
+    @else
     <div id="ringkasan" class="scroll-mt-24">
     {{-- Ringkasan utama --}}
     <section class="relative z-10 rounded-2xl bg-[#161414] text-white shadow-[0_18px_40px_-24px_rgba(0,0,0,.55)]">
@@ -165,12 +172,12 @@
                             <span class="mt-3 inline-flex rounded-full px-2.5 py-1 text-[12px] font-semibold {{ $metrics['net'] < 0 ? 'bg-[#ff8a8a]/15 text-[#ff8a8a]' : 'bg-[#7ee2a8]/15 text-[#7ee2a8]' }}">Margin {{ $margin }}%</span>
                         @endif
                         <div class="group relative mt-3 inline-block sm:ml-2">
-                            <button type="button" class="text-[12px] text-white/55 underline decoration-dotted underline-offset-4">Biaya tetap vs variabel</button>
+                            <button type="button" class="text-[12px] text-white/55 underline decoration-dotted underline-offset-4">HPP vs biaya operasional</button>
                             <div class="invisible absolute left-0 top-full z-30 mt-2 w-80 max-w-[80vw] rounded-xl bg-white p-4 text-[12px] text-heading opacity-0 shadow-[0_18px_40px_-12px_rgba(0,0,0,.45)] transition group-focus-within:visible group-focus-within:opacity-100 group-hover:visible group-hover:opacity-100">
-                                <div class="flex justify-between gap-3"><span>Biaya tetap</span><b class="tabular-nums">{{ money($metrics['ops_fixed']) }}</b></div>
-                                <p class="mt-0.5 text-muted">Gaji, sewa, dan BOP rutin. Dihitung penuh sebulan walau bulan baru berjalan.</p>
-                                <div class="mt-3 flex justify-between gap-3"><span>Biaya variabel</span><b class="tabular-nums">{{ money($metrics['ops_variable']) }}</b></div>
-                                <p class="mt-0.5 text-muted">Ikut naik-turun penjualan, misalnya bahan baku dan packaging.</p>
+                                <div class="flex justify-between gap-3"><span>Biaya operasional (tetap)</span><b class="tabular-nums">{{ money($metrics['ops_fixed']) }}</b></div>
+                                <p class="mt-0.5 text-muted">Dari menu Biaya Operasional: gaji, sewa, listrik, penyusutan mesin, dan lainnya. Dihitung penuh sebulan walau bulan baru berjalan.</p>
+                                <div class="mt-3 flex justify-between gap-3"><span>HPP bahan (variabel)</span><b class="tabular-nums">{{ money($metrics['ops_variable']) }}</b></div>
+                                <p class="mt-0.5 text-muted">Dari resep tiap menu yang terjual, ikut naik-turun penjualan.</p>
                                 @if ($bep && $bep['is_current'] && $bep['elapsed'] < $bep['days_in_month'])
                                     <p class="mt-3 rounded-lg bg-[#fef3c7] px-3 py-2 text-[#92400e]">Baru {{ $bep['elapsed'] }} dari {{ $bep['days_in_month'] }} hari: omzet baru sebagian, biaya tetap sudah penuh, jadi margin awal bulan terlihat lebih buruk. Pantau kartu BEP cup.</p>
                                 @endif
@@ -179,9 +186,9 @@
                     </div>
                     <div class="grid grid-cols-2 border-t border-white/10">
                     <div class="p-6 sm:px-8">
-                        <p class="text-[13px] text-white/60">Total operasional</p>
-                        <p class="mt-1 text-xl font-semibold tabular-nums">{{ money($metrics['operational']) }}</p>
-                        <p class="mt-1 text-[12px] text-white/40">BOP + gaji + sewa · {{ $metrics['ops_label'] }}</p>
+                        <p class="text-[13px] text-white/60">HPP + biaya operasional</p>
+                        <p class="mt-1 text-xl font-semibold tabular-nums">{{ money($metrics['ops_hpp'] + $metrics['operational']) }}</p>
+                        <p class="mt-1 text-[12px] text-white/40">HPP {{ money($metrics['ops_hpp']) }} + biaya ops {{ money($metrics['operational']) }} · {{ $metrics['ops_label'] }}</p>
                         @if ($opsMonthly)
                             <p class="mt-1 text-[12px] text-white/40">Omzet cafe {{ $metrics['ops_label'] }} {{ money($metrics['ops_sales']) }}</p>
                         @endif
@@ -225,48 +232,9 @@
     </section>
 
     </div>
-
-    @if ($todayTarget)
-        @php $tt = $todayTarget; @endphp
-        <div x-data="{ open: true }" x-show="open" x-cloak x-transition.opacity @open-target.window="open = true" @keydown.escape.window="open = false"
-             class="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4" @click.self="open = false" role="dialog" aria-modal="true" aria-label="Target hari ini">
-            <div class="w-full max-w-sm overflow-hidden rounded-3xl bg-white text-center shadow-2xl">
-                <div class="bg-[#161414] px-6 pb-6 pt-7 text-white">
-                    <p class="text-[11px] font-semibold uppercase tracking-[0.16em] text-white/50">{{ $tt['from_bep'] ? 'Target BEP hari ini' : 'Target hari ini' }}</p>
-                    <p class="mt-1 text-[12px] text-white/50">{{ $tt['date_label'] }}</p>
-                    @if ($tt['reached'])
-                        <p class="mt-4 text-[2.6rem] font-bold leading-none text-[#7ee2a8]">Tercapai!</p>
-                        <p class="mt-2 text-[13px] text-white/70">{{ qty($tt['cups']) }} cup terjual dari target {{ qty($tt['target']) }} cup.</p>
-                    @else
-                        <p class="mt-4 text-[3.4rem] font-bold leading-none tabular-nums">{{ qty($tt['remaining']) }}</p>
-                        <p class="mt-1 text-[15px] font-medium text-white/80">cup lagi untuk capai target</p>
-                    @endif
-                </div>
-                <div class="px-6 py-5">
-                    <div class="flex justify-between text-[12px] text-muted">
-                        <span>Terjual <b class="text-heading">{{ qty($tt['cups']) }}</b> cup</span>
-                        <span>Target <b class="text-heading">{{ qty($tt['target']) }}</b> cup</span>
-                    </div>
-                    <div class="mt-2 h-3 overflow-hidden rounded-full bg-[#f3eee8]">
-                        <div class="h-full rounded-full {{ $tt['reached'] ? 'bg-[#16a34a]' : 'bg-brand' }}" style="width: {{ $tt['percent'] }}%"></div>
-                    </div>
-                    @if ($tt['from_bep'])
-                        <p class="mt-3 text-[12px] text-muted">Minimal {{ qty($tt['target']) }} cup per hari supaya cafe tidak rugi.</p>
-                    @endif
-                    @if (! $tt['reached'])
-                        <p class="mt-4 rounded-xl bg-[#faf7f3] px-4 py-3 text-[13px] text-heading">
-                            @if ($tt['per_hour'])
-                                Sisa {{ str_replace('.', ',', (string) $tt['hours_left']) }} jam sampai tutup {{ $tt['closing'] }}, sekitar <b>{{ $tt['per_hour'] }} cup per jam</b>.
-                            @else
-                                Jam operasional hari ini sudah selesai.
-                            @endif
-                        </p>
-                    @endif
-                    <button type="button" class="mt-4 w-full rounded-2xl bg-brand py-3 text-[15px] font-bold text-white hover:bg-brand-dark" @click="open = false">{{ $tt['reached'] ? 'Mantap, lanjutkan!' : 'Siap, kejar target!' }}</button>
-                </div>
-            </div>
-        </div>
     @endif
+
+    @include('dashboard.partials.target-popup')
 
     @if ($bep)
         @include('dashboard.partials.bep')
@@ -471,13 +439,13 @@
 
     {{-- Operasional & bagi hasil --}}
     @if ($isCafe && $showFinance)
-        <div id="operasional" class="dash-section"><h2>Operasional &amp; bagi hasil</h2></div>
-        <div class="mb-5 grid gap-5 xl:grid-cols-3">
+        <div id="operasional" class="dash-section"><h2>{{ ($detail ?? false) ? 'Operasional' : 'Operasional & bagi hasil' }}</h2></div>
+        <div class="mb-5 grid gap-5 {{ ($detail ?? false) ? '' : 'xl:grid-cols-3' }}">
             <div class="dash-card flex flex-col p-6 xl:col-span-2">
                 <div class="dash-head">
                     <div>
                         <h3 class="dash-title">Operasional cafe</h3>
-                        <p class="dash-sub">Rincian operasional {{ $metrics['ops_label'] }} per kategori, terbesar di atas.</p>
+                        <p class="dash-sub">Rincian operasional {{ $metrics['ops_label'] }} dari menu Biaya Operasional, terbesar di atas.</p>
                     </div>
                     <span class="dash-icon bg-[#f3eee8] text-heading"><svg fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M12 3l9 5-9 5-9-5 9-5zm-9 9l9 5 9-5M3 16l9 5 9-5"/></svg></span>
                 </div>
@@ -497,17 +465,18 @@
                     @endforelse
                 </div>
                 <div class="mt-auto grid gap-3 border-t border-[#f0ebe4] pt-4 text-[13px] sm:grid-cols-3">
-                    <div><p class="dash-label">Biaya tetap</p><p class="mt-0.5 font-semibold tabular-nums text-heading">{{ money($metrics['ops_fixed']) }}</p></div>
-                    <div><p class="dash-label">Biaya variabel</p><p class="mt-0.5 font-semibold tabular-nums text-heading">{{ money($metrics['ops_variable']) }}</p></div>
+                    <div><p class="dash-label">HPP bahan terjual</p><p class="mt-0.5 font-semibold tabular-nums text-heading">{{ money($metrics['ops_hpp']) }}</p></div>
+                    <div><p class="dash-label">Biaya ops per gelas</p><p class="mt-0.5 font-semibold tabular-nums text-heading">{{ money(app(\App\Services\HppService::class)->opsPerCup()) }}</p></div>
                     <div class="sm:text-right"><p class="dash-label">Total operasional</p><p class="mt-0.5 text-lg font-bold tabular-nums text-heading">{{ money($metrics['operational']) }}</p></div>
                 </div>
             </div>
 
+            @unless ($detail ?? false)
             <div class="dash-card p-6">
                 <div class="dash-head">
                     <div>
                         <h3 class="dash-title">Bagi hasil</h3>
-                        <p class="dash-sub">Dari omzet cafe − charge − BOP <b class="font-semibold text-heading">{{ money($metrics['share_base']) }}</b>.</p>
+                        <p class="dash-sub">Dari omzet bersih {{ $metrics['ops_label'] }} − charge <b class="font-semibold {{ $metrics['share_base'] < 0 ? 'text-brand' : 'text-heading' }}">{{ money($metrics['share_base']) }}</b>.@if ($metrics['share_base'] < 0) Masih rugi, jadi belum ada yang dibagi.@endif</p>
                     </div>
                     <a href="{{ route('reports.profit', ['period' => $period]) }}" class="shrink-0 rounded-full bg-brand-soft px-3 py-1 text-[12px] font-semibold text-brand hover:bg-[#f8d0d4]">Detail</a>
                 </div>
@@ -528,6 +497,7 @@
                     @endforelse
                 </div>
             </div>
+            @endunless
         </div>
     @endif
 

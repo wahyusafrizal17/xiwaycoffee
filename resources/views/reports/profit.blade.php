@@ -25,9 +25,9 @@
         </div>
         <div class="stat-card">
             <div>
-                <p class="stat-kicker">BOP</p>
-                <p class="stat-value">{{ money($bop) }}</p>
-                <p class="stat-hint">Biaya operasional periode ini</p>
+                <p class="stat-kicker">HPP + biaya operasional</p>
+                <p class="stat-value">{{ money($hpp + $operational) }}</p>
+                <p class="stat-hint">HPP {{ money($hpp) }} + biaya ops {{ money($operational) }}</p>
             </div>
             <span class="stat-icon bg-[#fff3e8] text-[#ff9f43]">
                 <svg fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M12 8c-2.2 0-4 1.3-4 3s1.8 3 4 3 4 1.3 4 3-1.8 3-4 3m0-12V5m0 14v-2"/></svg>
@@ -37,7 +37,7 @@
             <div>
                 <p class="stat-kicker">{{ $remainder < 0 ? 'Defisit' : 'Sisa bagi hasil' }}</p>
                 <p class="stat-value">{{ money($remainder) }}</p>
-                <p class="stat-hint">Omzet − charge − BOP</p>
+                <p class="stat-hint">Omzet − charge − HPP − biaya operasional</p>
             </div>
             <span class="stat-icon {{ $remainder < 0 ? 'bg-brand-soft text-brand' : 'bg-[#e8f1ff] text-[#3b82f6]' }}">
                 <svg fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M12 8c-3.3 0-6 1.8-6 4s2.7 4 6 4 6 1.8 6 4-2.7 4-6 4"/></svg>

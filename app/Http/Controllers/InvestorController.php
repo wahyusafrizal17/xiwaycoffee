@@ -171,7 +171,7 @@ class InvestorController extends Controller
 
         $data = $request->validate([
             'name' => ['required', 'string', 'max:120'],
-            'period' => ['required', 'in:month,year'],
+            'period' => ['required', 'in:month,year,once'],
             'amount' => ['required', 'numeric', 'min:0'],
             'index' => ['nullable', 'integer', 'min:0'],
         ], [
@@ -193,6 +193,9 @@ class InvestorController extends Controller
                 : (Str::slug(trim($data['name'])) ?: 'lainnya'),
             'amount' => round((float) $data['amount'], 2),
             'period' => $data['period'],
+            // Umur pakai & catatan diatur di Keuangan → HPP & Biaya; jangan hilang saat diedit dari sini.
+            'lifetime' => (int) ($index !== null ? ($items[$index]['lifetime'] ?? 0) : 0),
+            'notes' => (string) ($index !== null ? ($items[$index]['notes'] ?? '') : ''),
         ];
 
         if ($index === null) {

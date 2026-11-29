@@ -2,11 +2,13 @@
 
 namespace App\Services;
 
+use App\Enums\OrderStatus;
 use App\Enums\PaymentStatus;
 use App\Models\Investor;
 use App\Models\OperatingExpense;
 use App\Models\Order;
 use App\Models\OrderItem;
+use Illuminate\Support\Carbon;
 
 class ProfitShareService
 {
@@ -70,8 +72,8 @@ class ProfitShareService
         $orders = Order::query()
             ->where('payment_status', PaymentStatus::Paid->value)
             ->when(filled($filters['outlet_id'] ?? null), fn ($q) => $q->where('outlet_id', $filters['outlet_id']))
-            ->when(filled($filters['from'] ?? null), fn ($q) => $q->whereDate('created_at', '>=', $filters['from']))
-            ->when(filled($filters['to'] ?? null), fn ($q) => $q->whereDate('created_at', '<=', $filters['to']));
+            ->when(filled($filters['from'] ?? null), fn ($q) => $q->where('created_at', '>=', wib_start($filters['from'])))
+            ->when(filled($filters['to'] ?? null), fn ($q) => $q->where('created_at', '<', wib_end($filters['to'])));
 
         $gross = (float) (clone $orders)->sum('grand_total');
         $serviceFee = (float) (clone $orders)->sum('tax_amount');
@@ -89,7 +91,16 @@ class ProfitShareService
             ->get();
 
         $bop = (float) $expenses->sum('amount');
-        $remainder = round($sales - $serviceFee - $bop, 2);
+        // Satu definisi dengan dashboard: laba bersih = omzet − HPP − biaya operasional prorata.
+        // Catatan BOP hanya realisasi kas, jadi tidak dikurangkan lagi. Kalau rugi, jadi bagi rugi.
+        $from = $filters['from'] ?? null ?: (Order::query()->min('created_at') ? Carbon::parse(Order::query()->min('created_at'))->timezone('Asia/Jakarta')->toDateString() : now('Asia/Jakarta')->toDateString());
+        $to = $filters['to'] ?? null ?: now('Asia/Jakarta')->toDateString();
+        $profit = app(DashboardService::class)->periodProfit(filled($filters['outlet_id'] ?? null) ? (int) $filters['outlet_id'] : null, $from, $to);
+        $sales = $profit['omzet'];
+        $hpp = $profit['hpp'];
+        $months = $profit['months'];
+        $operational = $profit['operational'];
+        $remainder = $profit['net'];
 
         return [
             'sales' => $sales,
@@ -97,6 +108,9 @@ class ProfitShareService
             'food_setoran' => $setoran,
             'service_fee' => round($serviceFee, 2),
             'bop' => $bop,
+            'hpp' => $hpp,
+            'operational' => $operational,
+            'cost_months' => $months,
             'remainder' => $remainder,
             'shares' => $this->split($remainder, $this->partners()),
             'expenses' => $expenses,
@@ -110,8 +124,8 @@ class ProfitShareService
             ->leftJoin('bundles', 'bundles.id', '=', 'order_items.bundle_id')
             ->where('orders.payment_status', PaymentStatus::Paid->value)
             ->when(filled($filters['outlet_id'] ?? null), fn ($q) => $q->where('orders.outlet_id', $filters['outlet_id']))
-            ->when(filled($filters['from'] ?? null), fn ($q) => $q->whereDate('orders.created_at', '>=', $filters['from']))
-            ->when(filled($filters['to'] ?? null), fn ($q) => $q->whereDate('orders.created_at', '<=', $filters['to']))
+            ->when(filled($filters['from'] ?? null), fn ($q) => $q->where('orders.created_at', '>=', wib_start($filters['from'])))
+            ->when(filled($filters['to'] ?? null), fn ($q) => $q->where('orders.created_at', '<', wib_end($filters['to'])))
             ->selectRaw('COALESCE(SUM('.order_item_food_amount_sql().'), 0) as sales')
             ->value('sales');
 

@@ -93,7 +93,7 @@
             <div>
                 <p class="stat-kicker">Total order</p>
                 <p class="stat-value">{{ number_format($stats['total']) }}</p>
-                <p class="stat-hint">{{ $range['label'] }}</p>
+                <p class="stat-hint">{{ number_format($stats['paid']) }} order lunas · {{ $range['label'] }}</p>
             </div>
             <span class="stat-icon bg-[#e8f1ff] text-[#3b82f6]">
                 <svg fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M9 5h6M9 9h6M5 5h.01M5 9h.01M5 13h14M5 17h14M5 21h14"/></svg>

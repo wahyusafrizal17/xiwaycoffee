@@ -2,7 +2,6 @@
 
 namespace App\Services;
 
-use App\Enums\ExpenseCategory;
 use App\Enums\OrderStatus;
 use App\Enums\PaymentStatus;
 use App\Enums\TableStatus;
@@ -94,32 +93,23 @@ class DashboardService
         $setoranPaid = $outletId
             ? $this->reports->foodSetoranPaidWithin($outletId, $range['from'], $range['to'])
             : 0.0;
-        $sales = round($gross - $setoran, 2);
+        // Omzet cafe = minuman setelah diskon + komisi makanan. Setoran makanan milik mitra bukan omzet.
+        $sales = round($drinks + (float) $food['commission'], 2);
         $bop = (float) $summary['bop'];
 
         // Operasional dan omzet bersih selalu per bulan: filter harian/range memakai bulan tanggal akhirnya.
         $opsRange = in_array($range['period'], ['month', 'year'], true)
             ? $range
             : $this->monthRange(Carbon::parse($range['to'])->format('Y-m'));
-        $opsSummary = $opsRange === $range
-            ? $summary
-            : $this->shares->summarize(['outlet_id' => $outletId, 'from' => $opsRange['from'], 'to' => $opsRange['to']]);
-        $opsSales = $opsRange === $range ? $sales : $this->cafeSales($outletId, $opsRange);
-
-        // Gaji dan sewa pakai nilai tetap, jadi BOP kategori Gaji dan Sewa tidak dihitung lagi di operasional.
-        $salary = $this->fixedSalary($outletId, $opsRange);
-        $rent = round((float) setting('rent_yearly', self::RENT_YEARLY) / 12 * $this->months($opsRange), 2);
-        $otherExpenses = $opsSummary['expenses']->reject(fn ($expense) => in_array($expense->category, [ExpenseCategory::Salary, ExpenseCategory::Rent], true));
-        $bopOther = round((float) $otherExpenses->sum('amount'), 2);
-        $operational = round($bopOther + $salary + $rent, 2);
-        // Pemisahan untuk tooltip omzet bersih: biaya tetap keluar penuh di awal bulan, variabel ikut penjualan.
-        $fixedCategories = BepService::fixedCategories();
-        $opsFixed = round($salary + $rent + (float) $otherExpenses
-            ->filter(fn ($expense) => in_array($expense->category?->value, $fixedCategories, true))
-            ->sum('amount'), 2);
+        // Satu definisi laba (periodProfit) dipakai dashboard, Laba Rugi, dan bagi hasil.
+        $profit = $this->periodProfit($outletId, $opsRange['from'], $opsRange['to']);
+        $opsSales = $profit['omzet'];
+        $months = $profit['months'];
+        $operational = $profit['operational'];
+        $opsHpp = $profit['hpp'];
         $serviceFee = round((float) (clone $this->validOrders($outletId, $range))->sum('tax_amount'), 2);
-        $net = round($opsSales - $operational, 2);
-        $shareBase = round($sales - $serviceFee - $bop, 2);
+        $net = $profit['net'];
+        $shareBase = $net;
 
         $orderCount = (int) (clone $this->validOrders($outletId, $range))->count();
 
@@ -150,13 +140,11 @@ class DashboardService
             'ops_sales' => $opsSales,
             'bank_balance' => $this->bankBalance($outletId),
             'bop' => $bop,
-            'salary' => $salary,
-            'rent' => $rent,
-            'bop_other' => $bopOther,
             'operational' => $operational,
-            'ops_fixed' => $opsFixed,
-            'ops_variable' => round($operational - $opsFixed, 2),
-            'expense_groups' => $this->expenseGroups($otherExpenses, $salary, $rent, $operational),
+            'ops_hpp' => $opsHpp,
+            'ops_fixed' => $operational,
+            'ops_variable' => $opsHpp,
+            'expense_groups' => $this->expenseGroups($months, $operational),
             'net' => $net,
             'share_base' => $shareBase,
             'shares' => $this->shares->split($shareBase, $this->shares->partners()),
@@ -198,7 +186,9 @@ class DashboardService
         $food = $this->excludeCancelledFood($this->reports->foodSetoran($filters), $filters);
         $other = round($gross - $drinks - (float) $food['sales'] - $service, 2);
         $setoran = (float) $food['setoran'];
-        $omzet = round($gross - $setoran, 2);
+        // Satu definisi: omzet = minuman setelah diskon + komisi makanan (charge & penyesuaian bukan omzet).
+        $omzet = round($drinks + (float) $food['commission'], 2);
+        $costMonths = $this->costMonths($range['from'], $range['to']);
 
         $net = order_item_net_total_sql();
         $foodAmount = order_item_food_amount_sql();
@@ -210,12 +200,12 @@ class DashboardService
             ->where('orders.payment_status', PaymentStatus::Paid->value)
             ->where('orders.status', '!=', OrderStatus::Cancelled->value)
             ->when($outletId, fn ($q) => $q->where('orders.outlet_id', $outletId))
-            ->whereDate('orders.created_at', '>=', $range['from'])
-            ->whereDate('orders.created_at', '<=', $range['to'])
+            ->where('orders.created_at', '>=', wib_start($range['from']))
+            ->where('orders.created_at', '<', wib_end($range['to']))
             ->selectRaw("COALESCE(categories.name, 'Lainnya') as name")
             ->selectRaw('SUM(order_items.quantity) as qty')
             ->selectRaw("SUM({$net}) as sales")
-            ->selectRaw('SUM(order_items.quantity * COALESCE(products.cost, 0)) as hpp')
+            ->selectRaw('SUM(order_items.quantity * COALESCE(order_items.unit_cost, products.cost, 0)) as hpp')
             ->selectRaw("SUM({$foodAmount}) as food")
             ->groupBy('categories.name')
             ->get()
@@ -243,20 +233,19 @@ class DashboardService
         $hpp = round(array_sum(array_column($categories, 'hpp')), 2);
         $grossProfit = round($omzet - $hpp, 2);
 
-        $expenses = $this->shares->summarize($filters)['expenses'];
-        $fixedCategories = [ExpenseCategory::Salary, ExpenseCategory::Rent];
-        $bopRows = $expenses
-            ->reject(fn ($expense) => in_array($expense->category, $fixedCategories, true))
-            ->groupBy(fn ($expense) => $expense->category?->label() ?? 'Lainnya')
-            ->map(fn ($rows, $label) => ['label' => (string) $label, 'total' => round((float) $rows->sum('amount'), 2), 'count' => $rows->count()])
+        // Biaya operasional dari modul Biaya Operasional; catatan BOP hanya ditampilkan sebagai realisasi kas.
+        $bopRows = collect(bop_items())
+            ->map(fn (array $item) => [
+                'label' => $item['name'],
+                'total' => round($item['monthly'] * $costMonths, 2),
+                'note' => bop_period_label($item['period']).($item['period'] === 'once' ? ' · disusutkan '.$item['lifetime'].' bulan' : ''),
+            ])
+            ->filter(fn (array $row) => $row['total'] > 0)
             ->sortByDesc('total')
             ->values()
             ->all();
-        $bop = round(array_sum(array_column($bopRows, 'total')), 2);
-        $skippedFixed = round((float) $expenses->filter(fn ($expense) => in_array($expense->category, $fixedCategories, true))->sum('amount'), 2);
-        $salary = $this->fixedSalary($outletId, $range);
-        $rent = round((float) setting('rent_yearly', self::RENT_YEARLY) / 12, 2);
-        $operational = round($bop + $salary + $rent, 2);
+        $operational = round(array_sum(array_column(bop_items(), 'monthly')) * $costMonths, 2);
+        $recordedBop = round((float) $this->shares->summarize($filters)['expenses']->sum('amount'), 2);
         $netProfit = round($grossProfit - $operational, 2);
 
         $previous = null;
@@ -279,15 +268,13 @@ class DashboardService
             'setoran' => $setoran,
             'commission' => (float) $food['commission'],
             'omzet' => $omzet,
+            'cost_months' => $costMonths,
             'categories' => $categories,
             'hpp' => $hpp,
             'gross_profit' => $grossProfit,
             'gross_margin' => $omzet > 0 ? round($grossProfit / $omzet * 100, 1) : 0.0,
             'bop_rows' => $bopRows,
-            'bop' => $bop,
-            'skipped_fixed' => $skippedFixed,
-            'salary' => $salary,
-            'rent' => $rent,
+            'bop_recorded' => $recordedBop,
             'operational' => $operational,
             'net' => $netProfit,
             'net_margin' => $omzet > 0 ? round($netProfit / $omzet * 100, 1) : 0.0,
@@ -381,9 +368,6 @@ class DashboardService
         return round(array_sum(array_map(fn ($id) => $bank->balance((int) $id), $outlets)), 2);
     }
 
-    /** Sewa ruko per tahun bila belum diatur di Settings. */
-    public const RENT_YEARLY = 45_000_000;
-
     /**
      * Gaji bulanan karyawan aktif.
      */
@@ -414,37 +398,240 @@ class DashboardService
     }
 
     /**
+     * Rincian biaya operasional per baris di modul Biaya Operasional, untuk periode sepanjang $months bulan.
+     *
      * @return list<array{label: string, amount: float, percent: int}>
      */
-    protected function expenseGroups($expenses, float $salary, float $rent, float $total): array
+    protected function expenseGroups(float $months, float $total): array
     {
-        $groups = $expenses
-            ->groupBy(fn ($expense) => $expense->category?->label() ?? 'Lainnya')
-            ->map(fn ($rows) => (float) $rows->sum('amount'));
-        if ($salary > 0) {
-            $groups['Gaji karyawan'] = $salary;
-        }
-        if ($rent > 0) {
-            $groups['Sewa ruko'] = $rent;
-        }
-
-        return $groups
-            ->map(fn (float $amount, $label) => [
-                'label' => (string) $label,
-                'amount' => round($amount, 2),
-                'percent' => $total > 0 ? (int) round($amount / $total * 100) : 0,
+        return collect(bop_items())
+            ->map(fn (array $item) => [
+                'label' => $item['name'],
+                'amount' => round($item['monthly'] * $months, 2),
+                'percent' => $total > 0 ? (int) round($item['monthly'] * $months / $total * 100) : 0,
             ])
+            ->filter(fn (array $row) => $row['amount'] > 0)
             ->sortByDesc('amount')
             ->values()
             ->all();
     }
 
-    public function charts(?int $outletId, array $range, string $tab = 'cafe'): array
+    /**
+     * Laba/rugi bersih periode (tanggal WIB):
+     * omzet (minuman setelah diskon + komisi makanan) − HPP snapshot − biaya operasional prorata hari.
+     *
+     * @return array{omzet: float, drinks: float, commission: float, hpp: float, months: float, operational_month: float, operational: float, net: float}
+     */
+    public function periodProfit(?int $outletId, string $from, string $to): array
     {
-        $trendFrom = now()->subDays(13)->startOfDay();
+        $filters = ['outlet_id' => $outletId, 'from' => $from, 'to' => $to];
+        [$drinks] = $this->drinkSales($filters);
+        $commission = (float) $this->excludeCancelledFood($this->reports->foodSetoran($filters), $filters)['commission'];
+        $omzet = round($drinks + $commission, 2);
+        $hpp = $this->salesHpp($outletId, ['from' => $from, 'to' => $to]);
+        $monthly = (float) array_sum(array_column(bop_items(), 'monthly'));
+        $months = $this->costMonths($from, $to);
+        $operational = round($monthly * $months, 2);
 
         return [
-            'sales_trend' => $this->kindTrend($outletId, $trendFrom, $tab === 'food' ? 'food' : 'drink'),
+            'omzet' => $omzet,
+            'drinks' => round($drinks, 2),
+            'commission' => round($commission, 2),
+            'hpp' => $hpp,
+            'months' => $months,
+            'operational_month' => round($monthly, 2),
+            'operational' => $operational,
+            'net' => round($omzet - $hpp - $operational, 2),
+        ];
+    }
+
+    /**
+     * Porsi bulan biaya operasional: tiap bulan dihitung hari pada periode ÷ jumlah hari bulan itu.
+     * Bulan penuh = 1; bulan berjalan s/d hari ini = hari berjalan ÷ jumlah hari.
+     */
+    public function costMonths(string $from, string $to): float
+    {
+        $cursor = Carbon::parse($from)->startOfDay();
+        $end = Carbon::parse($to)->startOfDay();
+        $months = 0.0;
+        while ($cursor->lte($end)) {
+            $segmentEnd = $cursor->copy()->endOfMonth()->startOfDay()->min($end);
+            $months += ($cursor->diffInDays($segmentEnd) + 1) / $cursor->daysInMonth;
+            $cursor = $segmentEnd->copy()->addDay();
+        }
+
+        return $months;
+    }
+
+    /** Toleransi status BEP: laba/rugi dalam ±2% dari total biaya dianggap impas. */
+    public const BEP_TOLERANCE = 0.02;
+
+    /**
+     * Data dashboard utama (5 bagian): status bulan, progres BEP, kas, menu, bagi hasil/rugi.
+     */
+    public function overview(?int $outletId, array $range): array
+    {
+        $now = Carbon::now('Asia/Jakarta')->startOfDay();
+        $month = Carbon::parse($range['to'])->startOfMonth();
+        $monthRange = $this->monthRange($month->format('Y-m'));
+        $daysInMonth = $month->daysInMonth;
+        $isCurrent = $month->isSameMonth($now);
+        $elapsed = $isCurrent ? $now->day : ($month->gt($now) ? 0 : $daysInMonth);
+
+        $profit = $this->periodProfit($outletId, $monthRange['from'], $monthRange['to']);
+        $totalCost = round($profit['hpp'] + $profit['operational'], 2);
+        $net = $profit['net'];
+        $projection = match (true) {
+            $elapsed === 0 => null,
+            $isCurrent && $elapsed < $daysInMonth => round(($profit['omzet'] - $profit['hpp']) / $elapsed * $daysInMonth - $profit['operational_month'], 2),
+            default => $net,
+        };
+        $tolerance = max(1, $totalCost * self::BEP_TOLERANCE);
+        $status = abs($net) <= $tolerance ? 'bep' : ($net > 0 ? 'untung' : 'rugi');
+
+        $bep = app(BepService::class)->calculate($outletId, $monthRange);
+        $cash = $bep['cashflow'];
+        $gross = round((float) (clone $this->validOrders($outletId, $monthRange))->sum('grand_total'), 2);
+        $payments = $this->paymentTotals($outletId, $monthRange);
+        $partners = $this->shares->partners();
+
+        return [
+            'month_label' => $monthRange['label'],
+            'from' => $monthRange['from'],
+            'to' => $monthRange['to'],
+            'is_current' => $isCurrent,
+            'elapsed' => $elapsed,
+            'days_in_month' => $daysInMonth,
+            'profit' => $profit,
+            'total_cost' => $totalCost,
+            'net' => $net,
+            'projection' => $projection,
+            'status' => $status,
+            'orders' => (int) (clone $this->validOrders($outletId, $monthRange))->count(),
+            'cups' => (int) $bep['month']['cups'],
+            'bep' => $bep['bep'],
+            'averages' => $bep['averages'],
+            'cash' => $cash,
+            'payment_gap' => round($payments['total'] - $gross, 2),
+            'gross' => $gross,
+            'payment_total' => $payments['total'],
+            'menus' => $this->menuPerformance($outletId, $monthRange),
+            'shares' => $this->shares->split($net, $partners),
+            'shares_payable' => $net > 0 && $cash['safe'] > 0,
+        ];
+    }
+
+    /**
+     * Data dashboard kasir: target cup hari ini, ringkasan hari ini, progres cup bulan ini,
+     * menu terlaris/paling sepi (qty saja), pembayaran hari ini, dan jam ramai. Tanpa data keuangan.
+     */
+    public function cashierOverview(?int $outletId, array $range): array
+    {
+        $today = Carbon::now('Asia/Jakarta')->toDateString();
+        $todayRange = ['from' => $today, 'to' => $today];
+        $month = Carbon::parse($range['to'])->startOfMonth();
+        $monthRange = $this->monthRange($month->format('Y-m'));
+        $now = Carbon::now('Asia/Jakarta')->startOfDay();
+        $elapsed = $month->isSameMonth($now) ? $now->day : ($month->gt($now) ? 0 : $month->daysInMonth);
+
+        [$todayDrinks] = $this->drinkSales(['outlet_id' => $outletId] + $todayRange);
+        [, $monthCups] = $this->drinkSales(['outlet_id' => $outletId, 'from' => $monthRange['from'], 'to' => $monthRange['to']]);
+        $target = $this->todayTarget($outletId);
+        $menus = $this->menuPerformance($outletId, $monthRange);
+        $strip = fn (array $rows) => array_map(fn ($row) => ['name' => $row['name'], 'qty' => $row['qty']], $rows);
+
+        return [
+            'target' => $target,
+            'today' => [
+                'orders' => (int) (clone $this->validOrders($outletId, $todayRange))->count(),
+                'cups' => $target['cups'],
+                'drinks' => round($todayDrinks, 2),
+                'payments' => $this->paymentTotals($outletId, $todayRange),
+            ],
+            'month_label' => $monthRange['label'],
+            'month_cups' => (int) $monthCups,
+            'month_pace' => $elapsed > 0 ? round($monthCups / $elapsed, 1) : 0.0,
+            'month_target' => $target['target'] * max(1, $elapsed),
+            'elapsed' => $elapsed,
+            'top' => $strip($menus['top']),
+            'bottom' => $strip($menus['bottom']),
+            'hours' => $this->arrivalHours($outletId, ['from' => Carbon::parse($today)->subDays(29)->toDateString(), 'to' => $today]),
+        ];
+    }
+
+    /**
+     * Performa menu minuman pada periode (termasuk yang tidak terjual): qty, omzet, laba kotor, margin,
+     * dan laba bersih per gelas saat ini (harga − HPP resep − biaya ops per gelas).
+     *
+     * @return array{top: list<array>, bottom: list<array>, rows: list<array>}
+     */
+    public function menuPerformance(?int $outletId, array $range): array
+    {
+        $net = order_item_net_total_sql();
+        $sold = OrderItem::query()
+            ->join('orders', 'orders.id', '=', 'order_items.order_id')
+            ->leftJoin('products', 'products.id', '=', 'order_items.product_id')
+            ->where('orders.payment_status', PaymentStatus::Paid->value)
+            ->where('orders.status', '!=', OrderStatus::Cancelled->value)
+            ->when($outletId, fn ($q) => $q->where('orders.outlet_id', $outletId))
+            ->where('orders.created_at', '>=', wib_start($range['from']))
+            ->where('orders.created_at', '<', wib_end($range['to']))
+            ->whereNotNull('order_items.product_id')
+            ->groupBy('order_items.product_id')
+            ->selectRaw("order_items.product_id, SUM(order_items.quantity) as qty, SUM({$net}) as omzet, SUM(order_items.quantity * COALESCE(order_items.unit_cost, products.cost, 0)) as hpp")
+            ->get()
+            ->keyBy('product_id');
+
+        $perCup = collect(app(HppService::class)->summary())->keyBy(fn ($row) => $row['product']->id);
+        $rows = app(HppService::class)->drinkMenus()
+            ->filter(fn ($menu) => $menu->is_active)
+            ->map(function ($menu) use ($sold, $perCup) {
+                $row = $sold->get($menu->id);
+                $omzet = round((float) ($row->omzet ?? 0), 2);
+                $gross = round($omzet - (float) ($row->hpp ?? 0), 2);
+
+                return [
+                    'name' => $menu->name,
+                    'qty' => (float) ($row->qty ?? 0),
+                    'omzet' => $omzet,
+                    'gross_profit' => $gross,
+                    'margin' => $omzet > 0 ? round($gross / $omzet * 100, 1) : null,
+                    'net_per_cup' => $perCup->get($menu->id)['net'] ?? null,
+                ];
+            })
+            ->values();
+
+        $top = $rows->sortBy([['qty', 'desc'], ['omzet', 'desc']])->take(5)->values();
+        // Menu sedikit (≤ 10): daftar paling sepi boleh beririsan dengan terlaris supaya tidak kosong.
+        $pool = $rows->count() > 10 ? $rows->reject(fn ($row) => $top->contains('name', $row['name'])) : $rows;
+        $bottom = $pool->sortBy([['qty', 'asc'], ['name', 'asc']])->take(5)->values();
+
+        return ['top' => $top->all(), 'bottom' => $bottom->all(), 'rows' => $rows->all()];
+    }
+
+    /** HPP terjual (snapshot per order item) pada periode. */
+    public function salesHpp(?int $outletId, array $range): float
+    {
+        return round((float) OrderItem::query()
+            ->join('orders', 'orders.id', '=', 'order_items.order_id')
+            ->leftJoin('products', 'products.id', '=', 'order_items.product_id')
+            ->where('orders.payment_status', PaymentStatus::Paid->value)
+            ->where('orders.status', '!=', OrderStatus::Cancelled->value)
+            ->when($outletId, fn ($q) => $q->where('orders.outlet_id', $outletId))
+            ->where('orders.created_at', '>=', wib_start($range['from']))
+            ->where('orders.created_at', '<', wib_end($range['to']))
+            ->selectRaw('COALESCE(SUM(order_items.quantity * COALESCE(order_items.unit_cost, products.cost, 0)), 0) as total')
+            ->value('total'), 2);
+    }
+
+    public function charts(?int $outletId, array $range, string $tab = 'cafe'): array
+    {
+        // 14 hari (WIB) sampai tanggal akhir filter, supaya bulan lalu juga punya grafik.
+        $trendTo = Carbon::parse($range['to'])->toDateString();
+        $trendFrom = Carbon::parse($trendTo)->subDays(13)->toDateString();
+
+        return [
+            'sales_trend' => $this->kindTrend($outletId, $trendFrom, $trendTo, $tab === 'food' ? 'food' : 'drink'),
             'top_drinks' => $this->topProducts($outletId, $range, 'drink'),
             'top_food' => $this->topProducts($outletId, $range, 'food'),
             'arrival_sources' => $this->arrivalSources($outletId, $range),
@@ -498,11 +685,11 @@ class DashboardService
     /**
      * Omzet harian minuman atau makanan, setelah diskon, sama dengan kartu pendapatan.
      */
-    protected function kindTrend(?int $outletId, Carbon $from, string $kind)
+    protected function kindTrend(?int $outletId, string $from, string $to, string $kind)
     {
         $amount = $kind === 'drink' ? order_item_drink_amount_sql() : order_item_food_amount_sql();
 
-        return OrderItem::query()
+        $rows = OrderItem::query()
             ->join('orders', 'orders.id', '=', 'order_items.order_id')
             ->leftJoin('products', 'products.id', '=', 'order_items.product_id')
             ->leftJoin('categories', 'categories.id', '=', 'products.category_id')
@@ -510,11 +697,17 @@ class DashboardService
             ->when($outletId, fn ($q) => $q->where('orders.outlet_id', $outletId))
             ->where('orders.payment_status', PaymentStatus::Paid->value)
             ->where('orders.status', '!=', OrderStatus::Cancelled->value)
-            ->where('orders.created_at', '>=', $from)
-            ->selectRaw("DATE(orders.created_at) as d, SUM({$amount}) as total")
-            ->groupBy('d')
-            ->orderBy('d')
+            ->where('orders.created_at', '>=', wib_start($from))
+            ->where('orders.created_at', '<', wib_end($to))
+            ->selectRaw("orders.created_at as at, ({$amount}) as amount")
             ->get();
+
+        // Dikelompokkan per tanggal WIB, bukan tanggal UTC di database.
+        return $rows
+            ->groupBy(fn ($row) => Carbon::parse($row->at, 'UTC')->timezone('Asia/Jakarta')->toDateString())
+            ->map(fn ($day, $date) => (object) ['d' => $date, 'total' => round((float) $day->sum('amount'), 2)])
+            ->sortKeys()
+            ->values();
     }
 
     /**
@@ -533,13 +726,13 @@ class DashboardService
             ->leftJoin('categories', 'categories.id', '=', 'products.category_id')
             ->when($outletId, fn ($q) => $q->where('orders.outlet_id', $outletId))
             ->where('orders.payment_status', PaymentStatus::Paid->value)
-            ->whereDate('orders.created_at', '>=', $range['from'])
-            ->whereDate('orders.created_at', '<=', $range['to'])
+            ->where('orders.created_at', '>=', wib_start($range['from']))
+            ->where('orders.created_at', '<', wib_end($range['to']))
             ->when($kind === 'drink', fn ($q) => $q->whereRaw("categories.name IN ({$drinkNames})"))
             ->when($kind === 'food', fn ($q) => $q->where(function ($q) use ($drinkNames) {
                 $q->whereNull('categories.name')->orWhereRaw("categories.name NOT IN ({$drinkNames})");
             }))
-            ->selectRaw("order_items.name as name, order_items.quantity as qty, ({$net}) as line_total, order_items.quantity * COALESCE(products.cost, 0) as line_cost");
+            ->selectRaw("order_items.name as name, order_items.quantity as qty, ({$net}) as line_total, order_items.quantity * COALESCE(order_items.unit_cost, products.cost, 0) as line_cost");
 
         return DB::query()
             ->fromSub($lines, 'lines')
@@ -558,8 +751,8 @@ class DashboardService
             ->when($outletId, fn ($q) => $q->where('outlet_id', $outletId))
             ->where('payment_status', PaymentStatus::Paid->value)
             ->where('status', '!=', OrderStatus::Cancelled->value)
-            ->whereDate('created_at', '>=', $range['from'])
-            ->whereDate('created_at', '<=', $range['to'])
+            ->where('created_at', '>=', wib_start($range['from']))
+            ->where('created_at', '<', wib_end($range['to']))
             ->whereNotNull('arrival_source')
             ->where('arrival_source', '!=', '')
             ->selectRaw('arrival_source, COUNT(*) as qty')
@@ -589,8 +782,8 @@ class DashboardService
             ->when($outletId, fn ($q) => $q->where('orders.outlet_id', $outletId))
             ->where('orders.payment_status', PaymentStatus::Paid->value)
             ->where('orders.status', '!=', OrderStatus::Cancelled->value)
-            ->whereDate('orders.created_at', '>=', $range['from'])
-            ->whereDate('orders.created_at', '<=', $range['to'])
+            ->where('orders.created_at', '>=', wib_start($range['from']))
+            ->where('orders.created_at', '<', wib_end($range['to']))
             ->selectRaw('payments.method, SUM(payments.amount) as total')
             ->groupBy('payments.method')
             ->pluck('total', 'method');
@@ -616,8 +809,8 @@ class DashboardService
             ->when($outletId, fn ($q) => $q->where('outlet_id', $outletId))
             ->where('payment_status', PaymentStatus::Paid->value)
             ->where('status', '!=', OrderStatus::Cancelled->value)
-            ->whereDate('created_at', '>=', $range['from'])
-            ->whereDate('created_at', '<=', $range['to']);
+            ->where('created_at', '>=', wib_start($range['from']))
+            ->where('created_at', '<', wib_end($range['to']));
     }
 
     /**
@@ -632,8 +825,8 @@ class DashboardService
             ->where('orders.payment_status', PaymentStatus::Paid->value)
             ->where('orders.status', OrderStatus::Cancelled->value)
             ->when(filled($filters['outlet_id'] ?? null), fn ($q) => $q->where('orders.outlet_id', $filters['outlet_id']))
-            ->when(filled($filters['from'] ?? null), fn ($q) => $q->whereDate('orders.created_at', '>=', $filters['from']))
-            ->when(filled($filters['to'] ?? null), fn ($q) => $q->whereDate('orders.created_at', '<=', $filters['to']))
+            ->when(filled($filters['from'] ?? null), fn ($q) => $q->where('orders.created_at', '>=', wib_start($filters['from'])))
+            ->when(filled($filters['to'] ?? null), fn ($q) => $q->where('orders.created_at', '<', wib_end($filters['to'])))
             ->selectRaw('COALESCE(SUM('.order_item_food_amount_sql().'), 0) as sales')
             ->value('sales');
 
@@ -662,8 +855,8 @@ class DashboardService
             ->where('orders.payment_status', PaymentStatus::Paid->value)
             ->where('orders.status', '!=', OrderStatus::Cancelled->value)
             ->when(filled($filters['outlet_id'] ?? null), fn ($q) => $q->where('orders.outlet_id', $filters['outlet_id']))
-            ->when(filled($filters['from'] ?? null), fn ($q) => $q->whereDate('orders.created_at', '>=', $filters['from']))
-            ->when(filled($filters['to'] ?? null), fn ($q) => $q->whereDate('orders.created_at', '<=', $filters['to']))
+            ->when(filled($filters['from'] ?? null), fn ($q) => $q->where('orders.created_at', '>=', wib_start($filters['from'])))
+            ->when(filled($filters['to'] ?? null), fn ($q) => $q->where('orders.created_at', '<', wib_end($filters['to'])))
             ->selectRaw('COALESCE(SUM('.order_item_drink_amount_sql().'), 0) as sales, COALESCE(SUM('.order_item_drink_cups_sql().'), 0) as cups')
             ->first();
 

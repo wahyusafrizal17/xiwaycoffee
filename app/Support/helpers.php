@@ -83,27 +83,54 @@ function bop_plan_source(): array
 }
 
 /**
- * @return list<array{name: string, category: string, amount: float, period: string, monthly: float}>
+ * Biaya operasional per bulan: bulanan = nominal, tahunan = nominal ÷ 12, sekali beli = nominal ÷ umur pakai (penyusutan).
+ *
+ * @return list<array{name: string, category: string, amount: float, period: string, lifetime: int, monthly: float, cash: bool, notes: string}>
  */
 function bop_items(): array
 {
     return array_map(function (array $item) {
         $amount = (float) $item['amount'];
-        $monthly = ($item['period'] ?? 'month') === 'year' ? round($amount / 12, 2) : $amount;
+        $period = (string) ($item['period'] ?? 'month');
+        $lifetime = (int) ($item['lifetime'] ?? 0);
+        $monthly = match ($period) {
+            'year' => $amount / 12,
+            'once' => $lifetime > 0 ? $amount / $lifetime : 0.0,
+            default => $amount,
+        };
 
         return [
             'name' => (string) $item['name'],
             'category' => (string) ($item['category'] ?? ''),
             'amount' => $amount,
-            'period' => (string) ($item['period'] ?? 'month'),
-            'monthly' => $monthly,
+            'period' => $period,
+            'lifetime' => $lifetime,
+            'monthly' => round($monthly, 6),
+            // Sekali beli adalah penyusutan, bukan uang keluar tiap bulan.
+            'cash' => $period !== 'once',
+            'notes' => (string) ($item['notes'] ?? ''),
         ];
     }, bop_plan_source());
+}
+
+function bop_period_label(string $period): string
+{
+    return match ($period) {
+        'year' => 'Tahunan',
+        'once' => 'Sekali beli',
+        default => 'Bulanan',
+    };
 }
 
 function monthly_bop(): float
 {
     return round(array_sum(array_column(bop_items(), 'monthly')), 2);
+}
+
+/** Biaya operasional tunai per bulan, tanpa penyusutan barang sekali beli. */
+function monthly_bop_cash(): float
+{
+    return round(array_sum(array_column(array_filter(bop_items(), fn ($item) => $item['cash']), 'monthly')), 2);
 }
 
 /** @return list<string> */
@@ -175,6 +202,7 @@ function order_item_drink_cups_sql(): string
 
     return "CASE
         WHEN LOWER(order_items.name) LIKE '%air mineral%' THEN 0
+        WHEN products.excluded_from_ops = 1 THEN 0
         WHEN bundles.drink_share > 0 THEN order_items.quantity
         WHEN bundles.drink_share IS NULL AND categories.name IN ({$names}) THEN order_items.quantity
         ELSE 0 END";
@@ -269,4 +297,22 @@ function evidence_url(?string $path): ?string
     } catch (\Throwable) {
         return $path;
     }
+}
+
+/**
+ * Batas awal tanggal WIB dalam UTC, untuk memfilter kolom timestamp (disimpan UTC) berdasarkan tanggal Asia/Jakarta.
+ */
+function wib_start(mixed $date): string
+{
+    return \Illuminate\Support\Carbon::parse($date instanceof \DateTimeInterface ? $date->format('Y-m-d') : (string) $date, 'Asia/Jakarta')
+        ->startOfDay()->utc()->toDateTimeString();
+}
+
+/**
+ * Batas akhir (eksklusif) tanggal WIB dalam UTC: awal hari berikutnya.
+ */
+function wib_end(mixed $date): string
+{
+    return \Illuminate\Support\Carbon::parse($date instanceof \DateTimeInterface ? $date->format('Y-m-d') : (string) $date, 'Asia/Jakarta')
+        ->addDay()->startOfDay()->utc()->toDateTimeString();
 }
