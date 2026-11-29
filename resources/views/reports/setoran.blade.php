@@ -48,10 +48,26 @@
                 </div>
             </div>
             <div class="stat-card">
-                <div>
-                    <p class="stat-kicker">Belum disetor</p>
-                    <p class="stat-value {{ $periodRemaining > 0 ? 'text-[#c2410c]' : '' }}">{{ money($periodRemaining) }}</p>
-                    <p class="stat-hint">Setoran periode − sudah disetor</p>
+                <div class="w-full">
+                    <p class="stat-kicker">Total belum disetor</p>
+                    <p class="stat-value {{ $outstanding > 0 ? 'text-[#c2410c]' : '' }}">{{ money($outstanding) }}</p>
+                    @php $allTimeGap = round($accrued - $settled, 2); @endphp
+                    <div class="mt-2 space-y-0.5 text-[12px] text-muted">
+                        <div class="flex justify-between gap-3"><span>Total setoran semua periode</span><span class="tabular-nums text-heading">{{ money($accrued) }}</span></div>
+                        <div class="flex justify-between gap-3"><span>Sudah disetor</span><span class="tabular-nums text-heading">−{{ money($settled) }}</span></div>
+                        <div class="flex justify-between gap-3 border-t border-[#ece5dd] pt-0.5 font-semibold">
+                            <span>{{ $allTimeGap < 0 ? 'Kelebihan setor' : 'Sisa' }}</span>
+                            <span class="tabular-nums {{ $allTimeGap > 0 ? 'text-[#c2410c]' : 'text-heading' }}">{{ money(abs($allTimeGap)) }}</span>
+                        </div>
+                    </div>
+                    <p class="stat-hint">
+                        Sisa periode ini {{ money($periodRemaining) }}
+                        @if (round($outstanding - $periodRemaining, 2) < 0)
+                            − kelebihan setor periode lain {{ money(abs($outstanding - $periodRemaining)) }}
+                        @elseif (round($outstanding - $periodRemaining, 2) > 0)
+                            + tunggakan periode lain {{ money($outstanding - $periodRemaining) }}
+                        @endif
+                    </p>
                 </div>
             </div>
         </div>
@@ -118,7 +134,7 @@
             <div class="card-header">
                 <div>
                     <h5 class="card-header-title">Riwayat setoran</h5>
-                    <p class="card-header-subtitle">Pencatatan saat cafe menyetor ke mitra. Bukan BOP.</p>
+                    <p class="card-header-subtitle">{{ $range['label'] }} · setoran untuk periode ini atau yang disetor di periode ini. Bukan BOP.</p>
                 </div>
             </div>
             <div class="table-wrap">
@@ -151,10 +167,19 @@
                             </tr>
                         @empty
                             <tr>
-                                <td colspan="6" class="py-16 text-center text-sm text-slate-400">Belum ada setoran tercatat.</td>
+                                <td colspan="6" class="py-16 text-center text-sm text-slate-400">Belum ada setoran pada {{ $range['label'] }}.</td>
                             </tr>
                         @endforelse
                     </tbody>
+                    @if ($settlements->isNotEmpty())
+                        <tfoot>
+                            <tr>
+                                <td colspan="2" class="font-semibold">Total {{ $settlements->count() }} setoran</td>
+                                <td class="text-right font-semibold tabular-nums">{{ money($settlements->sum('amount')) }}</td>
+                                <td colspan="3"></td>
+                            </tr>
+                        </tfoot>
+                    @endif
                 </table>
             </div>
         </div>

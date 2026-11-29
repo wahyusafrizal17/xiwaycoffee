@@ -196,6 +196,13 @@ class ProfitShareController extends Controller
             'outlets' => Outlet::query()->orderBy('name')->get(),
             ...$food,
             ...$balance,
+            // Riwayat hanya untuk periode filter: periode setorannya beririsan dengan filter, atau disetor di dalamnya.
+            'settlements' => $balance['settlements']->filter(fn ($settlement) => (
+                $settlement->settled_on && $settlement->settled_on->betweenIncluded($filters['from'], $filters['to'])
+            ) || (
+                $settlement->period_from && $settlement->period_to
+                && $settlement->period_from->lte($filters['to']) && $settlement->period_to->gte($filters['from'])
+            ))->values(),
             'periodPaid' => $periodPaid,
             'periodRemaining' => $periodRemaining,
             'periodPayable' => $periodRemaining,

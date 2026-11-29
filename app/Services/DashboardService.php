@@ -912,26 +912,7 @@ class DashboardService
      */
     public function excludeCancelledFood(array $food, array $filters): array
     {
-        $cancelled = (float) OrderItem::query()
-            ->join('orders', 'orders.id', '=', 'order_items.order_id')
-            ->leftJoin('bundles', 'bundles.id', '=', 'order_items.bundle_id')
-            ->where('orders.payment_status', PaymentStatus::Paid->value)
-            ->where('orders.status', OrderStatus::Cancelled->value)
-            ->when(filled($filters['outlet_id'] ?? null), fn ($q) => $q->where('orders.outlet_id', $filters['outlet_id']))
-            ->when(filled($filters['from'] ?? null), fn ($q) => $q->where('orders.created_at', '>=', wib_start($filters['from'])))
-            ->when(filled($filters['to'] ?? null), fn ($q) => $q->where('orders.created_at', '<', wib_end($filters['to'])))
-            ->selectRaw('COALESCE(SUM('.order_item_food_amount_sql().'), 0) as sales')
-            ->value('sales');
-
-        if ($cancelled <= 0) {
-            return $food;
-        }
-
-        $rate = (float) config('pos.food_cafe_percent', 10) / 100;
-        $food['sales'] = round((float) $food['sales'] - $cancelled, 2);
-        $food['commission'] = round((float) $food['commission'] - ($cancelled * $rate), 2);
-        $food['setoran'] = round($food['sales'] - $food['commission'], 2);
-
+        // Order batal sudah dikecualikan langsung di ReportService::foodSetoran; dipertahankan agar pemanggil lama tetap jalan.
         return $food;
     }
 

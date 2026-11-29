@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Enums\BankMovementType;
 use App\Enums\ExpenseCategory;
+use App\Enums\OrderStatus;
 use App\Enums\PaymentStatus;
 use App\Models\Customer;
 use App\Models\FoodSettlement;
@@ -383,6 +384,8 @@ class ReportService
             ->join('orders', 'orders.id', '=', 'order_items.order_id')
             ->leftJoin('bundles', 'bundles.id', '=', 'order_items.bundle_id')
             ->where('orders.payment_status', PaymentStatus::Paid->value)
+            // Order lunas yang dibatalkan tidak menimbulkan setoran ke mitra. Satu aturan untuk semua halaman.
+            ->where('orders.status', '!=', OrderStatus::Cancelled->value)
             ->whereRaw("({$food}) > 0")
             ->when(filled($filters['outlet_id'] ?? null), fn ($q) => $q->where('orders.outlet_id', $filters['outlet_id']))
             ->when(filled($filters['from'] ?? null), fn ($q) => $q->where('orders.created_at', '>=', wib_start($filters['from'])))
@@ -416,9 +419,7 @@ class ReportService
      */
     public function foodSetoranBalance(?int $outletId = null): array
     {
-        // Order lunas yang kemudian dibatalkan tidak menimbulkan utang ke mitra (sama dengan dashboard).
-        $filters = ['outlet_id' => $outletId];
-        $accrued = (float) app(DashboardService::class)->excludeCancelledFood($this->foodSetoran($filters), $filters)['setoran'];
+        $accrued = (float) $this->foodSetoran(['outlet_id' => $outletId])['setoran'];
         $settlements = FoodSettlement::query()
             ->with('user')
             ->when($outletId, fn ($q) => $q->where('outlet_id', $outletId))
