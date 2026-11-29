@@ -416,7 +416,9 @@ class ReportService
      */
     public function foodSetoranBalance(?int $outletId = null): array
     {
-        $accrued = (float) $this->foodSetoran(['outlet_id' => $outletId])['setoran'];
+        // Order lunas yang kemudian dibatalkan tidak menimbulkan utang ke mitra (sama dengan dashboard).
+        $filters = ['outlet_id' => $outletId];
+        $accrued = (float) app(DashboardService::class)->excludeCancelledFood($this->foodSetoran($filters), $filters)['setoran'];
         $settlements = FoodSettlement::query()
             ->with('user')
             ->when($outletId, fn ($q) => $q->where('outlet_id', $outletId))

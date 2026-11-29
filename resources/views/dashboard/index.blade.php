@@ -317,11 +317,18 @@
             </div>
             <div class="dash-card p-5">
                 <div class="flex items-start justify-between gap-3">
-                    <p class="dash-label">Sisa setoran</p>
+                    <p class="dash-label">Total belum disetor</p>
                     <span class="dash-icon bg-brand-soft text-brand"><svg fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M7 3h10a1 1 0 011 1v17l-3-2-3 2-3-2-3 2V4a1 1 0 011-1zm2 5h6m-6 4h6m-6 4h3"/></svg></span>
                 </div>
-                <p class="dash-value {{ $metrics['food_setoran_remaining'] > 0 ? 'text-brand' : 'text-heading' }}">{{ money($metrics['food_setoran_remaining']) }}</p>
-                <p class="dash-hint">Belum disetor pada periode ini</p>
+                <p class="dash-value {{ $metrics['food_setoran_outstanding'] > 0 ? 'text-brand' : 'text-heading' }}">{{ money($metrics['food_setoran_outstanding']) }}</p>
+                <p class="dash-hint">
+                    Sisa periode ini {{ money($metrics['food_setoran_remaining']) }}
+                    @if ($metrics['food_setoran_carry'] < 0)
+                        − kelebihan setor periode lain {{ money(abs($metrics['food_setoran_carry'])) }}
+                    @elseif ($metrics['food_setoran_carry'] > 0)
+                        + tunggakan periode lain {{ money($metrics['food_setoran_carry']) }}
+                    @endif
+                </p>
             </div>
             <div class="dash-card p-5">
                 <div class="flex items-start justify-between gap-3">

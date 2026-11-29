@@ -10,6 +10,7 @@ use App\Models\DiningTable;
 use App\Models\Employee;
 use App\Models\Order;
 use App\Models\OrderItem;
+use App\Models\Product;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -135,6 +136,9 @@ class DashboardService
             'food_setoran' => $setoran,
             'food_setoran_paid' => $setoranPaid,
             'food_setoran_remaining' => round(max(0, $setoran - $setoranPaid), 2),
+            // Total belum disetor sejak awal (sama dengan kartu Kas), termasuk kelebihan/kekurangan setor bulan lain.
+            'food_setoran_outstanding' => $foodOutstanding = $outletId ? $this->reports->foodSetoranBalance($outletId)['outstanding'] : 0.0,
+            'food_setoran_carry' => round($foodOutstanding - max(0, $setoran - $setoranPaid), 2),
             'sales' => $sales,
             'ops_label' => $opsRange['label'],
             'ops_sales' => $opsSales,
@@ -519,6 +523,95 @@ class DashboardService
             'shares' => $this->shares->split($net, $partners),
             'shares_payable' => $net > 0 && $cash['safe'] > 0,
         ];
+    }
+
+    /**
+     * Data dashboard makanan (bulanan): pendapatan, komisi cafe, setoran ke mitra (termasuk kelebihan/tunggakan
+     * bulan lain), angka hari ini, tren 14 hari, dan menu terlaris/paling sepi.
+     */
+    public function foodOverview(?int $outletId, array $range): array
+    {
+        $now = Carbon::now('Asia/Jakarta')->startOfDay();
+        $today = $now->toDateString();
+        $month = Carbon::parse($range['to'])->startOfMonth();
+        $monthRange = $this->monthRange($month->format('Y-m'));
+        $elapsed = $month->isSameMonth($now) ? $now->day : ($month->gt($now) ? 0 : $month->daysInMonth);
+        $filters = ['outlet_id' => $outletId, 'from' => $monthRange['from'], 'to' => $monthRange['to']];
+        $rate = (float) config('pos.food_cafe_percent', 10) / 100;
+
+        $food = $this->excludeCancelledFood($this->reports->foodSetoran($filters), $filters);
+        $paid = $outletId ? $this->reports->foodSetoranPaidWithin($outletId, $monthRange['from'], $monthRange['to']) : 0.0;
+        $remaining = round(max(0, (float) $food['setoran'] - $paid), 2);
+        $outstanding = $outletId ? (float) $this->reports->foodSetoranBalance($outletId)['outstanding'] : $remaining;
+
+        $menus = $this->foodMenus($outletId, $monthRange);
+        $todayMenus = $this->foodMenus($outletId, ['from' => $today, 'to' => $today]);
+        $portions = (float) $menus->sum('qty');
+        $top = $menus->sortBy([['qty', 'desc'], ['sales', 'desc']])->take(5)->values();
+        $pool = $menus->count() > 10 ? $menus->reject(fn ($row) => $top->contains('name', $row['name'])) : $menus;
+
+        return [
+            'month_label' => $monthRange['label'],
+            'from' => $monthRange['from'],
+            'to' => $monthRange['to'],
+            'elapsed' => $elapsed,
+            'rate' => $rate,
+            'sales' => round((float) $food['sales'], 2),
+            'commission' => round((float) $food['commission'], 2),
+            'setoran' => round((float) $food['setoran'], 2),
+            'paid' => $paid,
+            'remaining' => $remaining,
+            'outstanding' => round($outstanding, 2),
+            'carry' => round($outstanding - $remaining, 2),
+            'portions' => $portions,
+            'pace' => $elapsed > 0 ? round($portions / $elapsed, 1) : 0.0,
+            'today_portions' => (float) $todayMenus->sum('qty'),
+            'today_sales' => round((float) $todayMenus->sum('sales'), 2),
+            'trend' => $this->kindTrend($outletId, Carbon::parse($monthRange['to'])->subDays(13)->toDateString(), $monthRange['to'], 'food'),
+            'top' => $top->all(),
+            'bottom' => $pool->sortBy([['qty', 'asc'], ['name', 'asc']])->take(5)->values()->all(),
+        ];
+    }
+
+    /**
+     * Menu makanan titipan (termasuk yang tidak terjual): qty, penjualan, bagian mitra, dan komisi cafe.
+     */
+    protected function foodMenus(?int $outletId, array $range)
+    {
+        $amount = order_item_food_amount_sql();
+        $rate = (float) config('pos.food_cafe_percent', 10) / 100;
+        $sold = OrderItem::query()
+            ->join('orders', 'orders.id', '=', 'order_items.order_id')
+            ->leftJoin('bundles', 'bundles.id', '=', 'order_items.bundle_id')
+            ->where('orders.payment_status', PaymentStatus::Paid->value)
+            ->where('orders.status', '!=', OrderStatus::Cancelled->value)
+            ->when($outletId, fn ($q) => $q->where('orders.outlet_id', $outletId))
+            ->where('orders.created_at', '>=', wib_start($range['from']))
+            ->where('orders.created_at', '<', wib_end($range['to']))
+            ->whereRaw("({$amount}) > 0")
+            ->groupBy('order_items.product_id', 'order_items.name')
+            ->selectRaw("order_items.product_id, order_items.name, SUM(order_items.quantity) as qty, SUM({$amount}) as sales")
+            ->get();
+
+        $byProduct = $sold->groupBy('product_id');
+        $catalog = Product::query()
+            ->where('is_sellable', true)
+            ->where('is_active', true)
+            ->where('consignment_commission', '>', 0)
+            ->orderBy('name')
+            ->get(['id', 'name']);
+
+        $rows = $catalog->map(function (Product $menu) use ($byProduct, $rate) {
+            $items = $byProduct->get($menu->id, collect());
+            $sales = round((float) $items->sum('sales'), 2);
+
+            return ['name' => $menu->name, 'qty' => (float) $items->sum('qty'), 'sales' => $sales, 'commission' => round($sales * $rate, 2), 'setoran' => round($sales * (1 - $rate), 2)];
+        });
+        // Item terjual dari produk yang sudah tidak aktif tetap dihitung.
+        $orphans = $sold->reject(fn ($row) => $catalog->contains('id', $row->product_id))
+            ->map(fn ($row) => ['name' => (string) $row->name, 'qty' => (float) $row->qty, 'sales' => round((float) $row->sales, 2), 'commission' => round((float) $row->sales * $rate, 2), 'setoran' => round((float) $row->sales * (1 - $rate), 2)]);
+
+        return $rows->concat($orphans)->values();
     }
 
     /**

@@ -11,6 +11,22 @@ class DashboardController extends Controller
 {
     public function __invoke(Request $request, DashboardService $dashboard): View
     {
+        $user = $request->user();
+        $foodOnly = ! $user->hasPermission('dashboard.view');
+        abort_unless(! $foodOnly || $user->hasPermission('reports.food'), 403);
+
+        // Dashboard makanan: role makanan selalu, lainnya lewat tab Makanan.
+        if ($foodOnly || $request->string('tab')->toString() === 'food') {
+            $range = $dashboard->resolveRange(['period' => 'month', 'month' => $request->string('month')->toString() ?: null]);
+
+            return view('dashboard.food', [
+                'data' => $dashboard->foodOverview(current_outlet_id(), $range),
+                'showShare' => $user->hasPermission('reports.view') || $user->hasPermission('reports.food'),
+                'canSettle' => $user->hasPermission('reports.view'),
+                'foodOnly' => $foodOnly,
+            ]);
+        }
+
         // Pemilik & partner: dashboard ringkas 5 bagian. Kasir dan penjual makanan tetap tampilan lengkap lama.
         if ($request->user()->hasPermission('reports.view') && $request->string('tab')->toString() !== 'food') {
             $outletId = $request->integer('outlet_id') ?: current_outlet_id();
