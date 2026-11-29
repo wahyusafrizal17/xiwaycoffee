@@ -428,63 +428,16 @@ class ReportService
             ->get();
         $settled = (float) $settlements->sum('amount');
 
-        // Periode yang sudah disetor bersifat final: kelebihan bayar di satu periode
-        // (mis. setoran awal yang dihitung dari harga sebelum diskon) tidak memotong periode lain.
-        // Kekurangan bayar tetap terhitung sebagai tunggakan.
-        $overpaid = 0.0;
-        $periods = [];
-        foreach ($this->settlementBlocks($settlements) as $block) {
-            $due = (float) $this->foodSetoran([
-                'outlet_id' => $block['outlet_id'],
-                'from' => $block['from'],
-                'to' => $block['to'],
-            ])['setoran'];
-            $gap = round($block['paid'] - $due, 2);
-            if ($gap > 0) {
-                $overpaid += $gap;
-            }
-            $periods[] = [...$block, 'due' => $due, 'over' => max(0, $gap), 'short' => max(0, -$gap)];
-        }
-
-        $overpaid = round($overpaid, 2);
-        $outstanding = round(max(0, $accrued - $settled + $overpaid), 2);
+        // Kelebihan setor di satu periode mengurangi tagihan periode lain (dan sebaliknya).
+        $outstanding = round(max(0, $accrued - $settled), 2);
 
         return [
             'accrued' => $accrued,
             'settled' => round($settled, 2),
-            'overpaid' => $overpaid,
+            'overpaid' => round(max(0, $settled - $accrued), 2),
             'outstanding' => $outstanding,
             'settlements' => $settlements,
-            'periods' => $periods,
         ];
-    }
-
-    /**
-     * Gabungkan setoran yang periodenya beririsan (mis. cicilan 1–12, 1–16, 1–31 Okt) jadi satu blok.
-     *
-     * @return list<array{outlet_id: int, from: string, to: string, paid: float}>
-     */
-    private function settlementBlocks(Collection $settlements): array
-    {
-        $blocks = [];
-        $sorted = $settlements
-            ->filter(fn ($s) => $s->period_from && $s->period_to)
-            ->sortBy(fn ($s) => $s->outlet_id.'|'.$s->period_from->toDateString());
-
-        foreach ($sorted as $s) {
-            $from = $s->period_from->toDateString();
-            $to = $s->period_to->toDateString();
-            $last = array_key_last($blocks);
-            if ($last !== null && $blocks[$last]['outlet_id'] === (int) $s->outlet_id && $from <= $blocks[$last]['to']) {
-                $blocks[$last]['to'] = max($blocks[$last]['to'], $to);
-                $blocks[$last]['paid'] += (float) $s->amount;
-
-                continue;
-            }
-            $blocks[] = ['outlet_id' => (int) $s->outlet_id, 'from' => $from, 'to' => $to, 'paid' => (float) $s->amount];
-        }
-
-        return $blocks;
     }
 
     public function foodSetoranPaidWithin(int $outletId, string $from, string $to): float

@@ -50,30 +50,26 @@
             <div class="stat-card">
                 <div class="w-full">
                     <p class="stat-kicker">Total belum disetor</p>
-                    <p class="stat-value {{ $outstanding > 0 ? 'text-[#c2410c]' : '' }}">{{ money($outstanding) }}</p>
                     @php
-                        $otherShort = collect($periods)->filter(fn ($p) => $p['short'] >= 1 && ($p['to'] < $filters['from'] || $p['from'] > $filters['to']));
-                        $otherDue = round($outstanding - $periodRemaining - $otherShort->sum('short'), 2);
+                        // Bertanda: minus berarti kelebihan setor yang mengurangi tagihan.
+                        $periodGap = round($setoran - $periodPaid, 2);
+                        $signed = fn ($v) => ($v < 0 ? '−' : '').money(abs($v));
                     @endphp
+                    <p class="stat-value {{ $periodGap > 0 ? 'text-[#c2410c]' : ($periodGap < 0 ? 'text-[#166534]' : '') }}">{{ $signed($periodGap) }}</p>
                     <div class="mt-2 space-y-0.5 text-[12px] text-muted">
-                        <div class="flex justify-between gap-3"><span>Sisa {{ $range['label'] }}</span><span class="tabular-nums text-heading">{{ money($periodRemaining) }}</span></div>
-                        @foreach ($otherShort as $p)
-                            <div class="flex justify-between gap-3">
-                                <span>Kurang setor {{ \Illuminate\Support\Carbon::parse($p['from'])->format('d M') }}–{{ \Illuminate\Support\Carbon::parse($p['to'])->format('d M Y') }}</span>
-                                <span class="tabular-nums text-heading">+{{ money($p['short']) }}</span>
-                            </div>
-                        @endforeach
-                        @if (abs($otherDue) >= 1)
-                            <div class="flex justify-between gap-3"><span>{{ $otherDue > 0 ? 'Belum disetor periode lain' : 'Penyesuaian' }}</span><span class="tabular-nums text-heading">{{ $otherDue > 0 ? '+' : '−' }}{{ money(abs($otherDue)) }}</span></div>
-                        @endif
+                        <div class="flex justify-between gap-3"><span>Setoran {{ $range['label'] }}</span><span class="tabular-nums text-heading">{{ money($setoran) }}</span></div>
+                        <div class="flex justify-between gap-3"><span>Sudah disetor</span><span class="tabular-nums text-heading">−{{ money($periodPaid) }}</span></div>
                         <div class="flex justify-between gap-3 border-t border-[#ece5dd] pt-0.5 font-semibold">
-                            <span>Total belum disetor</span>
-                            <span class="tabular-nums {{ $outstanding > 0 ? 'text-[#c2410c]' : 'text-heading' }}">{{ money($outstanding) }}</span>
+                            <span>{{ $periodGap < 0 ? 'Kelebihan setor' : 'Sisa' }}</span>
+                            <span class="tabular-nums {{ $periodGap > 0 ? 'text-[#c2410c]' : 'text-heading' }}">{{ $signed($periodGap) }}</span>
                         </div>
                     </div>
-                    @if ($overpaid >= 1)
-                        <p class="stat-hint">Kelebihan setor periode lama {{ money($overpaid) }} tidak dipotong dari tagihan.</p>
-                    @endif
+                    <p class="stat-hint">
+                        @if ($periodGap < 0)
+                            Kelebihan {{ money(abs($periodGap)) }} dipotong dari tagihan periode lain.
+                        @endif
+                        Semua periode: {{ money($outstanding) }} belum disetor{{ $overpaid >= 1 ? ', kelebihan setor '.money($overpaid) : '' }}.
+                    </p>
                 </div>
             </div>
         </div>

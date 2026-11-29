@@ -45,7 +45,7 @@ class DashboardService
     /**
      * @return array{0: array<string, mixed>, 1: array<string, mixed>}
      */
-    public function periodFilters(Request $request): array
+    public function periodFilters(Request $request, string $default = 'day'): array
     {
         $period = $request->string('period')->toString();
         if ($period === 'today') {
@@ -59,7 +59,7 @@ class DashboardService
             ]);
         }
         if (! in_array($period, ['day', 'month', 'year', 'range'], true)) {
-            $period = ($request->filled('from') && $request->filled('to')) ? 'range' : 'day';
+            $period = ($request->filled('from') && $request->filled('to')) ? 'range' : $default;
         }
 
         $range = $this->resolveRange([

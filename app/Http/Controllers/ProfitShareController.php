@@ -178,7 +178,7 @@ class ProfitShareController extends Controller
     {
         abort_unless($this->canViewFood($request), 403);
 
-        [$filters, $range] = app(DashboardService::class)->periodFilters($request);
+        [$filters, $range] = app(DashboardService::class)->periodFilters($request, 'month');
         $filters['outlet_id'] = $filters['outlet_id'] ?? current_outlet_id();
 
         $food = $this->reports->foodSetoran($filters);
