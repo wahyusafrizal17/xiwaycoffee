@@ -205,6 +205,7 @@ class ProfitShareController extends Controller
             ))->values(),
             'periodPaid' => $periodPaid,
             'periodRemaining' => $periodRemaining,
+            'carry' => $outletId ? $this->reports->foodSetoranCarryBefore($outletId, $filters['from']) : ['months' => [], 'total' => 0.0],
             'periodPayable' => $periodRemaining,
         ]);
     }

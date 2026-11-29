@@ -440,6 +440,42 @@ class ReportService
         ];
     }
 
+    /**
+     * Sisa (+) / kelebihan (−) setoran per bulan sebelum tanggal $before, untuk dibawa ke periode filter.
+     *
+     * @return array{months: list<array{label: string, gap: float}>, total: float}
+     */
+    public function foodSetoranCarryBefore(int $outletId, string $before): array
+    {
+        $end = \Illuminate\Support\Carbon::parse($before)->subDay()->toDateString();
+        $total = round((float) $this->foodSetoran(['outlet_id' => $outletId, 'to' => $end])['setoran']
+            - (float) FoodSettlement::query()->where('outlet_id', $outletId)->whereDate('period_to', '<=', $end)->sum('amount'), 2);
+
+        $first = Order::query()->where('outlet_id', $outletId)->min('created_at');
+        $months = [];
+        if ($first) {
+            $cursor = \Illuminate\Support\Carbon::parse($first)->timezone('Asia/Jakarta')->startOfMonth();
+            while ($cursor->toDateString() <= $end) {
+                $from = $cursor->toDateString();
+                $to = min($cursor->copy()->endOfMonth()->toDateString(), $end);
+                $gap = round((float) $this->foodSetoran(['outlet_id' => $outletId, 'from' => $from, 'to' => $to])['setoran']
+                    - $this->foodSetoranPaidWithin($outletId, $from, $to), 2);
+                if (abs($gap) >= 1) {
+                    $months[] = ['label' => $cursor->locale('id')->translatedFormat('F Y'), 'gap' => $gap];
+                }
+                $cursor->addMonthNoOverflow();
+            }
+        }
+
+        // Setoran yang periodenya melintasi bulan tidak masuk hitungan per bulan; selisihnya ditampilkan terpisah.
+        $rest = round($total - array_sum(array_column($months, 'gap')), 2);
+        if (abs($rest) >= 1) {
+            $months[] = ['label' => 'Penyesuaian lintas bulan', 'gap' => $rest];
+        }
+
+        return ['months' => $months, 'total' => $total];
+    }
+
     public function foodSetoranPaidWithin(int $outletId, string $from, string $to): float
     {
         return round((float) FoodSettlement::query()
