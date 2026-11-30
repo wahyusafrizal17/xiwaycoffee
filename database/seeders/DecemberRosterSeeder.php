@@ -8,7 +8,7 @@ use Illuminate\Support\Facades\DB;
 use RuntimeException;
 
 /**
- * Jadwal shift Desember 2026 dari "Jadwal Shift Xiway Coffee Cimahi — Desember 2026.xlsx".
+ * Jadwal shift Desember 2026 dari "Jadwal Shift Xiway Coffee Cimahi — Desember 2026 (1).xlsx" (revisi).
  * Hanya mengisi/menimpa shift 1–31 Des untuk Dinda, Jimmy, Bagas. Aman dijalankan ulang.
  *
  * php artisan db:seed --class=DecemberRosterSeeder --force
@@ -28,15 +28,15 @@ class DecemberRosterSeeder extends Seeder
         $rows = [
             '2026-12-01' => 'oac',
             '2026-12-02' => 'aoc',
-            '2026-12-03' => 'bco',
+            '2026-12-03' => 'cbo',
             '2026-12-04' => 'bcc',
             '2026-12-05' => 'bcc',
             '2026-12-06' => 'cbc',
             '2026-12-07' => 'cbc',
             '2026-12-08' => 'oac',
-            '2026-12-09' => 'cbo',
+            '2026-12-09' => 'bco',
             '2026-12-10' => 'aoc',
-            '2026-12-11' => 'bcc',
+            '2026-12-11' => 'cbc',
             '2026-12-12' => 'bcc',
             '2026-12-13' => 'bcc',
             '2026-12-14' => 'cbc',
