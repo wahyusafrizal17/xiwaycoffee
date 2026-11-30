@@ -249,6 +249,7 @@ Route::middleware(['auth', 'active', 'outlet'])->group(function () {
     Route::get('/investors', [InvestorController::class, 'index'])->name('investors.index');
     Route::post('/investors', [InvestorController::class, 'store'])->name('investors.store');
     Route::post('/investors/topup', [InvestorController::class, 'topup'])->name('investors.topup');
+    Route::put('/investors/{investor}/share', [InvestorController::class, 'updateShare'])->name('investors.share');
     Route::post('/investors/target', [InvestorController::class, 'storeTarget'])->name('investors.target');
     Route::post('/investors/bop', [InvestorController::class, 'storeBop'])->name('investors.bop.store');
     Route::delete('/investors/bop', [InvestorController::class, 'destroyBop'])->name('investors.bop.destroy');

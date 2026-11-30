@@ -122,7 +122,8 @@
             <div class="card-header">
                 <div>
                     <h5 class="card-header-title">Daftar investor</h5>
-                    <p class="card-header-subtitle">Klik Topup untuk menambah modal investor.</p>
+                    <p class="card-header-subtitle">Saham tetap dipakai apa adanya; sisanya dibagi ke investor lain sesuai modal (termasuk topup).</p>
+                    @error('share_percent') <p class="mt-1 text-xs text-brand">{{ $message }}</p> @enderror
                 </div>
                 <div class="card-header-actions flex flex-wrap gap-2">
                     <button type="button" class="btn-secondary" @click="historyOpen = true">Riwayat topup</button>
@@ -145,13 +146,27 @@
                     <tbody>
                         @forelse ($investors as $investor)
                             @php
-                                $percent = $totalCapital > 0 ? ((float) $investor->capital / $totalCapital) * 100 : 0;
+                                $percent = (float) ($sharePercents[$investor->id] ?? 0);
                             @endphp
                             <tr>
                                 <td class="font-semibold">{{ $investor->name }}</td>
                                 <td>{{ money($investor->capital) }}</td>
-                                <td>{{ number_format($percent, 2, ',', '.') }}%</td>
+                                <td>
+                                    <span class="font-semibold tabular-nums">{{ number_format($percent, 2, ',', '.') }}%</span>
+                                    <span class="ml-1.5 rounded-full px-2 py-0.5 text-[11px] font-semibold {{ $investor->share_percent !== null ? 'bg-heading text-white' : 'bg-[#f3eee8] text-muted' }}">{{ $investor->share_percent !== null ? 'Tetap' : 'Sesuai modal' }}</span>
+                                </td>
                                 <td class="col-actions">
+                                    <details class="relative inline-block text-left">
+                                        <summary class="btn-secondary !px-3 !py-1.5 cursor-pointer list-none text-sm">Atur saham</summary>
+                                        <form method="POST" action="{{ route('investors.share', $investor) }}" class="absolute right-0 z-20 mt-2 w-64 rounded-xl bg-white p-4 text-left shadow-lg ring-1 ring-[#ece5dd]">
+                                            @csrf
+                                            @method('PUT')
+                                            <label class="label">Saham tetap {{ $investor->name }} (%)</label>
+                                            <input class="input" type="number" name="share_percent" min="0" max="100" step="0.01" value="{{ $investor->share_percent !== null ? (float) $investor->share_percent : '' }}" placeholder="Kosong = sesuai modal">
+                                            <p class="mt-1 text-[12px] text-muted">Kosongkan agar ikut membagi sisa saham sesuai modal &amp; topup.</p>
+                                            <button type="submit" class="btn-primary mt-3 w-full !py-1.5 text-sm">Simpan</button>
+                                        </form>
+                                    </details>
                                     <button
                                         type="button"
                                         class="btn-primary !px-3 !py-1.5 text-sm"

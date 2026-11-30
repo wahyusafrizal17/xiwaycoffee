@@ -28,6 +28,12 @@ class InvestorController extends Controller
             ->get();
 
         $totalCapital = (float) $investors->sum('capital');
+        $sharePercents = $investors->keys()->combine(app(\App\Services\ProfitShareService::class)->percents(
+            $investors->map(fn (Investor $investor) => [
+                'capital' => (float) $investor->capital,
+                'fixed' => $investor->share_percent !== null ? (float) $investor->share_percent : null,
+            ])->all(),
+        ))->mapWithKeys(fn ($percent, $key) => [$investors[$key]->id => $percent]);
         $outletId = current_outlet_id();
         $year = (int) now()->year;
         $month = (int) now()->month;
@@ -46,6 +52,7 @@ class InvestorController extends Controller
         return view('investors.index', [
             'investors' => $investors,
             'totalCapital' => $totalCapital,
+            'sharePercents' => $sharePercents,
             'topups' => InvestorTopup::query()
                 ->with(['investor', 'user'])
                 ->orderByDesc('topped_up_on')
@@ -139,6 +146,31 @@ class InvestorController extends Controller
         return redirect()
             ->route('investors.index')
             ->with('success', 'Topup modal tercatat.');
+    }
+
+    public function updateShare(Request $request, Investor $investor): RedirectResponse
+    {
+        abort_unless($request->user()->hasPermission('reports.view'), 403);
+
+        $data = $request->validate([
+            'share_percent' => ['nullable', 'numeric', 'min:0', 'max:100'],
+        ]);
+        $percent = filled($data['share_percent'] ?? null) ? round((float) $data['share_percent'], 2) : null;
+
+        $otherFixed = (float) Investor::query()
+            ->where('is_active', true)
+            ->whereKeyNot($investor->id)
+            ->whereNotNull('share_percent')
+            ->sum('share_percent');
+        if ($percent !== null && $otherFixed + $percent > 100) {
+            return back()->withErrors(['share_percent' => 'Total saham tetap melebihi 100%.']);
+        }
+
+        $investor->update(['share_percent' => $percent]);
+
+        return redirect()
+            ->route('investors.index')
+            ->with('success', 'Saham '.$investor->name.' diperbarui.');
     }
 
     public function storeTarget(Request $request): RedirectResponse

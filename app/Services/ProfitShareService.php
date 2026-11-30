@@ -13,20 +13,21 @@ use Illuminate\Support\Carbon;
 class ProfitShareService
 {
     /**
-     * @return list<array{name: string, capital: float}>
+     * @return list<array{name: string, capital: float, fixed: ?float}>
      */
     public function partners(): array
     {
         $fromDb = Investor::query()
             ->where('is_active', true)
             ->orderBy('id')
-            ->get(['name', 'capital']);
+            ->get(['name', 'capital', 'share_percent']);
 
         if ($fromDb->isNotEmpty()) {
             return $fromDb
                 ->map(fn (Investor $investor) => [
                     'name' => $investor->name,
                     'capital' => (float) $investor->capital,
+                    'fixed' => $investor->share_percent !== null ? (float) $investor->share_percent : null,
                 ])
                 ->all();
         }
@@ -35,18 +36,19 @@ class ProfitShareService
             fn (array $partner) => [
                 'name' => $partner['name'],
                 'capital' => (float) $partner['capital'],
+                'fixed' => isset($partner['share_percent']) ? (float) $partner['share_percent'] : null,
             ],
             config('pos.partners', []),
         );
     }
 
     /**
-     * @param  list<array{name: string, capital: int|float}>  $partners
+     * @param  list<array{name: string, capital: int|float, fixed?: ?float}>  $partners
      * @return list<array{name: string, capital: int|float, percent: float, amount: float}>
      */
     public function split(float $remainder, array $partners): array
     {
-        $total = array_sum(array_column($partners, 'capital'));
+        $percents = $this->percents($partners);
         $shares = [];
         $allocated = 0.0;
         $last = count($partners) - 1;
@@ -54,17 +56,42 @@ class ProfitShareService
         foreach ($partners as $i => $partner) {
             $amount = $i === $last
                 ? round($remainder - $allocated, 2)
-                : round($remainder * $partner['capital'] / $total, 2);
+                : round($remainder * $percents[$i] / 100, 2);
             $allocated += $amount;
             $shares[] = [
                 'name' => $partner['name'],
                 'capital' => $partner['capital'],
-                'percent' => $total > 0 ? $partner['capital'] / $total * 100 : 0,
+                'percent' => $percents[$i],
                 'amount' => $amount,
             ];
         }
 
         return $shares;
+    }
+
+    /**
+     * Persentase saham: investor dengan saham tetap dapat angka itu; sisanya dibagi
+     * ke investor lain sesuai modal (modal awal + topup).
+     *
+     * @param  list<array{capital: int|float, fixed?: ?float}>  $partners
+     * @return list<float>
+     */
+    public function percents(array $partners): array
+    {
+        $fixedTotal = 0.0;
+        $floatingCapital = 0.0;
+        foreach ($partners as $partner) {
+            if (($partner['fixed'] ?? null) !== null) {
+                $fixedTotal += (float) $partner['fixed'];
+            } else {
+                $floatingCapital += (float) $partner['capital'];
+            }
+        }
+        $pool = max(0, 100 - $fixedTotal);
+
+        return array_map(fn ($partner) => ($partner['fixed'] ?? null) !== null
+            ? (float) $partner['fixed']
+            : ($floatingCapital > 0 ? $pool * (float) $partner['capital'] / $floatingCapital : 0.0), $partners);
     }
 
     public function summarize(array $filters): array
