@@ -28,15 +28,17 @@ class ProfitShareController extends Controller
         abort_unless($this->canManageBop($request), 403);
 
         $outletId = current_outlet_id();
-        $date = $request->string('date')->toString() ?: null;
+        // Filter periode sama seperti dashboard (default bulanan). Link lama ?date= tetap jalan sebagai harian.
+        if ($request->filled('date') && ! $request->filled('period')) {
+            $request->merge(['period' => 'day']);
+        }
+        [, $range] = app(DashboardService::class)->periodFilters($request, 'month');
+        $from = $range['from'];
+        $to = $range['to'];
         $category = $request->string('category')->toString() ?: null;
         $paymentMethod = $request->string('payment_method')->toString() ?: null;
         $search = $request->string('q')->toString() ?: null;
         $user = $request->string('user')->toString() ?: null;
-
-        // Keep legacy from/to query params working if bookmarked.
-        $from = $date ?: ($request->string('from')->toString() ?: null);
-        $to = $date ? $date : ($request->string('to')->toString() ?: null);
 
         $query = OperatingExpense::query()
             ->with('user')
@@ -45,9 +47,8 @@ class ProfitShareController extends Controller
                 ! $request->user()->hasPermission('reports.view'),
                 fn ($q) => $q->where('user_id', $request->user()->id),
             )
-            ->when($date, fn ($q) => $q->whereDate('spent_on', $date))
-            ->when(! $date && $from, fn ($q) => $q->whereDate('spent_on', '>=', $from))
-            ->when(! $date && $to, fn ($q) => $q->whereDate('spent_on', '<=', $to))
+            ->whereDate('spent_on', '>=', $from)
+            ->whereDate('spent_on', '<=', $to)
             ->when($category, fn ($q) => $q->where('category', $category))
             ->when($paymentMethod, fn ($q) => $q->where('payment_method', $paymentMethod))
             ->when($search, fn ($q) => $q->where('notes', 'like', '%'.$search.'%'))
@@ -71,7 +72,6 @@ class ProfitShareController extends Controller
             });
 
         $filters = [
-            'date' => $date,
             'category' => $category,
             'payment_method' => $paymentMethod,
             'q' => $search,
@@ -87,6 +87,16 @@ class ProfitShareController extends Controller
             'byCategory' => $byCategory,
             'filters' => $filters,
             'hasFilters' => collect($filters)->contains(fn ($v) => filled($v)),
+            'range' => $range,
+            'period' => $range['period'],
+            'periodQuery' => collect([
+                'period' => $range['period'],
+                'date' => $range['period'] === 'day' ? $range['from'] : null,
+                'month' => $range['period'] === 'month' ? substr($range['from'], 0, 7) : null,
+                'year' => $range['period'] === 'year' ? substr($range['from'], 0, 4) : null,
+                'from' => $range['period'] === 'range' ? $range['from'] : null,
+                'to' => $range['period'] === 'range' ? $range['to'] : null,
+            ])->filter()->all(),
         ]);
     }
 

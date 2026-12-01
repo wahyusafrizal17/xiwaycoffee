@@ -34,18 +34,36 @@
         };
     @endphp
 
+    @include('reports._period_bar', [
+        'action' => route('reports.expenses'),
+        'columnFilters' => collect($filters)->filter(fn ($value) => filled($value)),
+    ])
+
     <div x-data="bopPage()" @keydown.escape.window="formOpen = false">
+        <div class="mb-5 grid gap-4 sm:grid-cols-2">
+            <div class="stat-card">
+                <div>
+                    <p class="stat-kicker">Total BOP · {{ $range['label'] }}</p>
+                    <p class="stat-value">{{ money($total) }}</p>
+                    <p class="stat-hint">{{ $expenses->total() }} transaksi{{ $hasFilters ? ' · sesuai filter kolom' : '' }}</p>
+                </div>
+            </div>
+            <div class="stat-card">
+                <div>
+                    <p class="stat-kicker">Kategori terbesar</p>
+                    <p class="stat-value">{{ $byCategory->first() ? money($byCategory->first()['total']) : money(0) }}</p>
+                    <p class="stat-hint">{{ $byCategory->first() ? ($byCategory->first()['category']?->label() ?? 'Lainnya') : 'Belum ada pengeluaran' }}</p>
+                </div>
+            </div>
+        </div>
+
         @if ($byCategory->isNotEmpty())
             <div class="mb-5 card overflow-hidden p-5">
                 <div class="mb-4 flex items-end justify-between gap-3">
                     <div>
                         <h5 class="card-header-title !p-0">Breakdown kategori</h5>
                         <p class="mt-1 text-[12px] text-muted">
-                            @if ($hasFilters)
-                                Total filter {{ money($total) }}
-                            @else
-                                Semua pengeluaran outlet
-                            @endif
+                            {{ $range['label'] }} · total {{ money($total) }}
                         </p>
                     </div>
                 </div>
@@ -64,11 +82,11 @@
             <div class="card-header">
                 <div>
                     <h5 class="card-header-title">Riwayat pengeluaran</h5>
-                    <p class="card-header-subtitle">Filter kolom memuat ulang otomatis.</p>
+                    <p class="card-header-subtitle">{{ $range['label'] }} · filter kolom memuat ulang otomatis.</p>
                 </div>
                 <div class="card-header-actions">
                     @if ($hasFilters)
-                        <a href="{{ route('reports.expenses') }}" class="btn-ghost">Reset filter</a>
+                        <a href="{{ route('reports.expenses', $periodQuery) }}" class="btn-ghost">Reset filter</a>
                     @endif
                     <button type="button" class="btn-add" @click="openCreate()">
                         <svg fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 5v14M5 12h14"/></svg>
@@ -76,7 +94,11 @@
                     </button>
                 </div>
             </div>
-            <form id="expense-filters" method="GET" action="{{ route('reports.expenses') }}"></form>
+            <form id="expense-filters" method="GET" action="{{ route('reports.expenses') }}">
+                @foreach ($periodQuery as $key => $value)
+                    <input type="hidden" name="{{ $key }}" value="{{ $value }}">
+                @endforeach
+            </form>
             <div class="table-wrap">
                 <table class="list-table">
                     <thead>
@@ -92,7 +114,7 @@
                         </tr>
                         <tr class="filter-row">
                             <th>
-                                <input form="expense-filters" class="col-filter" type="date" name="date" value="{{ $filters['date'] ?? '' }}" onchange="this.form.submit()">
+                                <span class="block whitespace-nowrap text-[11px] font-normal normal-case tracking-normal text-muted">{{ $range['label'] }}</span>
                             </th>
                             <th>
                                 <select form="expense-filters" class="col-filter" name="category" onchange="this.form.submit()">
