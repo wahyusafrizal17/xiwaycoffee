@@ -417,16 +417,31 @@ class ReportService
     /**
      * @return array{accrued: float, settled: float, outstanding: float, settlements: Collection}
      */
+    /**
+     * Setoran sampai tanggal ini dianggap tutup buku: sisa/kelebihan periode itu tidak dibawa lagi.
+     * Default 31 Okt 2026 (kelebihan Sep & kurang Okt sudah diselesaikan). Bisa diubah lewat setting.
+     */
+    public function foodSetoranClosedUntil(?int $outletId = null): ?string
+    {
+        $value = setting('food_setoran_closed_until', '2026-10-31', $outletId);
+
+        return filled($value) ? (string) $value : null;
+    }
+
     public function foodSetoranBalance(?int $outletId = null): array
     {
-        $accrued = (float) $this->foodSetoran(['outlet_id' => $outletId])['setoran'];
+        $closed = $this->foodSetoranClosedUntil($outletId);
+        $openFrom = $closed ? \Illuminate\Support\Carbon::parse($closed)->addDay()->toDateString() : null;
+        $accrued = (float) $this->foodSetoran(['outlet_id' => $outletId, 'from' => $openFrom])['setoran'];
         $settlements = FoodSettlement::query()
             ->with('user')
             ->when($outletId, fn ($q) => $q->where('outlet_id', $outletId))
             ->orderByDesc('settled_on')
             ->orderByDesc('id')
             ->get();
-        $settled = (float) $settlements->sum('amount');
+        $settled = (float) $settlements
+            ->filter(fn ($s) => ! $closed || ! $s->period_to || $s->period_to->toDateString() > $closed)
+            ->sum('amount');
 
         // Kelebihan setor di satu periode mengurangi tagihan periode lain (dan sebaliknya).
         $outstanding = round(max(0, $accrued - $settled), 2);
@@ -448,13 +463,19 @@ class ReportService
     public function foodSetoranCarryBefore(int $outletId, string $before): array
     {
         $end = \Illuminate\Support\Carbon::parse($before)->subDay()->toDateString();
-        $total = round((float) $this->foodSetoran(['outlet_id' => $outletId, 'to' => $end])['setoran']
-            - (float) FoodSettlement::query()->where('outlet_id', $outletId)->whereDate('period_to', '<=', $end)->sum('amount'), 2);
+        $closed = $this->foodSetoranClosedUntil($outletId);
+        $openFrom = $closed ? \Illuminate\Support\Carbon::parse($closed)->addDay()->toDateString() : null;
+        if ($openFrom && $openFrom > $end) {
+            return ['months' => [], 'total' => 0.0];
+        }
+        $total = round((float) $this->foodSetoran(['outlet_id' => $outletId, 'from' => $openFrom, 'to' => $end])['setoran']
+            - (float) FoodSettlement::query()->where('outlet_id', $outletId)->whereDate('period_to', '<=', $end)
+                ->when($closed, fn ($q) => $q->whereDate('period_to', '>', $closed))->sum('amount'), 2);
 
-        $first = Order::query()->where('outlet_id', $outletId)->min('created_at');
+        $first = $openFrom ?? Order::query()->where('outlet_id', $outletId)->min('created_at');
         $months = [];
         if ($first) {
-            $cursor = \Illuminate\Support\Carbon::parse($first)->timezone('Asia/Jakarta')->startOfMonth();
+            $cursor = \Illuminate\Support\Carbon::parse($first, $openFrom ? 'Asia/Jakarta' : 'UTC')->timezone('Asia/Jakarta')->startOfMonth();
             while ($cursor->toDateString() <= $end) {
                 $from = $cursor->toDateString();
                 $to = min($cursor->copy()->endOfMonth()->toDateString(), $end);
