@@ -18,7 +18,7 @@ class SelfOrderController extends Controller
     public function show(Request $request): View
     {
         $outlet = $this->outlet();
-        $table = $this->selfOrders->tableFromRequest($request->query('meja'), $request->hasValidSignature(), $outlet->id);
+        $table = $this->selfOrders->tableFromRequest($request->query('meja'), $this->selfOrders->hasValidTableSignature($request), $outlet->id);
         session(['self_order_menu_url' => $request->fullUrl()]);
 
         return view('site.order', [
@@ -58,7 +58,7 @@ class SelfOrderController extends Controller
         ]);
 
         // Meja dari link QR meja (ditandatangani); kalau scan QR umum, pelanggan memilih nomor mejanya.
-        $table = $this->selfOrders->tableFromRequest($request->query('meja'), $request->hasValidSignature(), $outlet->id)
+        $table = $this->selfOrders->tableFromRequest($request->query('meja'), $this->selfOrders->hasValidTableSignature($request), $outlet->id)
             ?? $this->selfOrders->tableFromRequest($data['table'] ?? null, true, $outlet->id);
         if (! $table) {
             throw \Illuminate\Validation\ValidationException::withMessages(['table' => 'Pilih nomor meja dulu supaya pesanan bisa diantar.']);

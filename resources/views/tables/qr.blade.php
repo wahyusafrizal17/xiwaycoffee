@@ -25,7 +25,7 @@
 @php
     $old = old('mode', 'range');
 @endphp
-<div class="space-y-5" x-data="{ picked: @js($tables->pluck('id')->push('general')->all()), manage: {{ $errors->any() ? 'true' : 'false' }}, mode: @js($old), editing: null }">
+<div class="space-y-5" x-data="{ picked: @js($tables->pluck('id')->all()), manage: {{ $errors->any() ? 'true' : 'false' }}, mode: @js($old), editing: null }">
     <section class="card p-6">
         <div class="flex flex-wrap items-start justify-between gap-4">
             <div>
@@ -156,7 +156,7 @@
     <section class="flex flex-wrap items-center justify-between gap-3 text-sm">
         <p class="text-muted">Centang kartu yang mau dicetak. <span class="font-medium text-heading" x-text="picked.length"></span> dipilih.</p>
         <div class="flex gap-3">
-            <button type="button" class="font-medium text-brand" @click="picked = @js($tables->pluck('id')->push('general')->all())">Pilih semua</button>
+            <button type="button" class="font-medium text-brand" @click="picked = @js($tables->pluck('id')->all())">Pilih semua</button>
             <button type="button" class="font-medium text-muted" @click="picked = []">Kosongkan</button>
         </div>
     </section>
@@ -172,13 +172,6 @@
                     <span class="hint">Scan untuk pesan dari meja.<br>Bayar di kasir.</span>
                 </label>
             @endforeach
-            <label class="qr-card" :class="!picked.includes('general') && 'is-off'">
-                <input type="checkbox" class="qr-pick" value="general" x-model="picked">
-                <img class="logo" src="{{ asset('images/logo/xiway-wordmark.png') }}" alt="XIWAY COFFEE">
-                <img class="qr" src="{{ $general['qr'] }}" alt="QR pesan umum">
-                <span class="table">Pesan dari meja</span>
-                <span class="hint">Scan, pilih nomor mejamu, lalu pesan.<br>Kasir antar ke meja. Bayar di kasir.</span>
-            </label>
         </div>
         @if ($tables->isEmpty())
             <p class="mt-4 text-sm text-muted">Belum ada meja aktif. Tambahkan lewat “Kelola meja”.</p>

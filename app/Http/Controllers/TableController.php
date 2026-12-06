@@ -43,12 +43,9 @@ class TableController extends Controller
             'qr' => $qr($selfOrders->link($table)),
         ]);
 
-        $generalUrl = $selfOrders->link();
-
         return view('tables.qr', [
             'tables' => $tables,
             'allTables' => $all,
-            'general' => ['url' => $generalUrl, 'qr' => $qr($generalUrl)],
             'enabled' => $selfOrders->enabled(current_outlet_id()),
             'canManage' => $request->user()->hasPermission('tables.manage'),
         ]);

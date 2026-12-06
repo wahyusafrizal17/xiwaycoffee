@@ -35,9 +35,42 @@ class SelfOrderService
      */
     public function link(?DiningTable $table = null): string
     {
+        // Tanda tangan relatif (tanpa domain) supaya tetap sah walau dibuka via http/https/www.
         return $table
-            ? URL::signedRoute('self-order.show', ['meja' => $table->code])
+            ? url(URL::signedRoute('self-order.show', ['meja' => $table->code], absolute: false))
             : route('self-order.show');
+    }
+
+    /**
+     * Cek tanda tangan link QR meja. Menerima tanda tangan relatif (QR baru) maupun absolut
+     * (QR lama) dengan variasi http/https dan www, karena domain bisa dibuka lewat semuanya.
+     */
+    public function hasValidTableSignature(\Illuminate\Http\Request $request): bool
+    {
+        if (! $request->query('signature')) {
+            return false;
+        }
+
+        if (URL::hasCorrectSignature($request, false)) {
+            return true;
+        }
+
+        $hosts = collect([$request->getHost(), parse_url((string) config('app.url'), PHP_URL_HOST)])
+            ->filter()
+            ->flatMap(fn ($host) => [preg_replace('/^www\./', '', $host), 'www.'.preg_replace('/^www\./', '', $host)])
+            ->unique();
+        $port = in_array($request->getPort(), [80, 443], true) ? '' : ':'.$request->getPort();
+
+        foreach (['https', 'http'] as $scheme) {
+            foreach ($hosts as $host) {
+                $candidate = \Illuminate\Http\Request::create($scheme.'://'.$host.$port.$request->getRequestUri());
+                if (URL::hasCorrectSignature($candidate, true)) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     public function tableFromRequest(?string $code, bool $validSignature, int $outletId): ?DiningTable
