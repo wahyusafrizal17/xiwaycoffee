@@ -527,6 +527,8 @@ function posApp() {
             { id: 'cash', label: 'Tunai', hint: 'Hitung kembalian' },
             { id: 'qris', label: 'QRIS', hint: 'Scan QR' },
         ],
+        // Suara notifikasi ditanam langsung (base64) supaya tidak kena blokir 403 dari server untuk file .mp3.
+        soundSrc: @js(is_file(public_path('sounds/web-order.mp3')) ? 'data:audio/mpeg;base64,'.base64_encode(file_get_contents(public_path('sounds/web-order.mp3'))) : ''),
         heldOrders: @json($heldOrders),
         tables: @json($tables),
         online: navigator.onLine,
@@ -543,6 +545,8 @@ function posApp() {
             this.pollWeb();
             setInterval(() => this.pollWeb(), 10000);
             document.addEventListener('pointerdown', () => this.unlockSound(), { once: true });
+            // Bunyi berulang selama masih ada pesanan web yang belum dikonfirmasi kasir.
+            setInterval(() => { if (this.pendingWeb().length) this.beep(); }, 3000);
         },
         async pollWeb() {
             if (!this.online || document.hidden && this.webSeen !== null) return;
@@ -554,6 +558,10 @@ function posApp() {
                 this.webOrders = list;
                 if (fresh.length) this.announceWeb(fresh);
             } catch (e) {}
+        },
+        pendingWeb() {
+            // Pesanan yang sedang dibuka di keranjang tidak perlu terus dibunyikan.
+            return this.webOrders.filter((web) => web.id !== this.order?.id);
         },
         announceWeb(fresh) {
             this.beep();
@@ -570,13 +578,15 @@ function posApp() {
         },
         beep() {
             // Suara notifikasi pesanan web; fallback ke beep kalau file gagal diputar.
-            const sound = this._sound || (this._sound = new Audio(@js(asset('sounds/web-order.mp3'))));
+            if (!this.soundSrc) return this.fallbackBeep();
+            const sound = this._sound || (this._sound = new Audio(this.soundSrc));
             sound.currentTime = 0;
             sound.play().catch(() => this.fallbackBeep());
         },
         unlockSound() {
             // Browser baru mengizinkan suara setelah ada klik di halaman.
-            const sound = this._sound || (this._sound = new Audio(@js(asset('sounds/web-order.mp3'))));
+            if (!this.soundSrc) return;
+            const sound = this._sound || (this._sound = new Audio(this.soundSrc));
             sound.muted = true;
             sound.play().then(() => { sound.pause(); sound.currentTime = 0; sound.muted = false; }).catch(() => { sound.muted = false; });
         },
@@ -1012,6 +1022,7 @@ function posApp() {
                         body: JSON.stringify({ name }),
                     });
                     this.heldOrders = [held, ...this.heldOrders.filter((item) => item.id !== held.id)];
+                    this.webOrders = this.webOrders.filter((web) => web.id !== held.id);
                     this.order = null;
                     this.discount_id = '';
                     localStorage.removeItem('pos_offline_draft');
@@ -1063,6 +1074,7 @@ function posApp() {
                     })});
                     this.payOpen = false;
                     if (data.order) {
+                        this.webOrders = this.webOrders.filter((web) => web.id !== data.order.id);
                         if (data.print_jobs?.length && window.RasaQz?.printTickets) {
                             await window.RasaQz.printTickets(data);
                         }
