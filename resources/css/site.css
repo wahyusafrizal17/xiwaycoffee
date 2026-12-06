@@ -494,12 +494,13 @@
 .xo-field span { font-size: 13px; font-weight: 600; }
 .xo-field em { color: #b42318; font-style: normal; }
 .xo-field small { color: var(--xw-muted); font-weight: 400; }
-.xo-field input {
+.xo-field input, .xo-field select {
     width: 100%; padding: 12px 14px;
     border: 1px solid var(--xw-line); border-radius: 14px; background: var(--xw-surface);
     font: 15px var(--xw-sans); color: var(--xw-ink); outline: 0;
 }
-.xo-field input:focus { border-color: var(--xw-gold); box-shadow: 0 0 0 4px var(--xw-gold-soft); }
+.xo-field select { appearance: none; background-image: linear-gradient(45deg, transparent 50%, var(--xw-ink) 50%), linear-gradient(135deg, var(--xw-ink) 50%, transparent 50%); background-position: calc(100% - 20px) 50%, calc(100% - 15px) 50%; background-size: 5px 5px; background-repeat: no-repeat; padding-right: 40px; }
+.xo-field input:focus, .xo-field select:focus { border-color: var(--xw-gold); box-shadow: 0 0 0 4px var(--xw-gold-soft); }
 .xo-error { color: #b42318; font-size: 13px; font-weight: 600; }
 .xo-sheet-foot { display: flex; align-items: center; gap: 12px; }
 .xo-sheet-foot .xw-btn { flex: 1; }

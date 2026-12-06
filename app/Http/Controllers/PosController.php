@@ -212,6 +212,24 @@ class PosController extends Controller
     /**
      * Pesanan web yang menunggu konfirmasi kasir (dipoll halaman POS untuk notifikasi).
      */
+    /**
+     * Cek ringan (dipanggil tiap 2 detik): jumlah + id terbaru pesanan web yang menunggu.
+     */
+    public function webOrdersPing(): JsonResponse
+    {
+        abort_unless(auth()->user()?->hasPermission('pos.access'), 403);
+
+        $row = Order::query()
+            ->where('outlet_id', current_outlet_id())
+            ->where('channel', OrderChannel::Web->value)
+            ->whereNull('confirmed_at')
+            ->whereIn('status', [OrderStatus::Held->value, OrderStatus::Draft->value])
+            ->selectRaw('COUNT(*) as total, MAX(id) as last_id')
+            ->first();
+
+        return response()->json(['count' => (int) $row->total, 'last_id' => (int) $row->last_id]);
+    }
+
     public function webOrders(): JsonResponse
     {
         abort_unless(auth()->user()?->hasPermission('pos.access'), 403);

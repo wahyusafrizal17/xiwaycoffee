@@ -54,6 +54,21 @@ class SelfOrderService
     }
 
     /**
+     * Kode meja aktif untuk pilihan pelanggan yang scan QR umum.
+     *
+     * @return array<int, string>
+     */
+    public function tableCodes(int $outletId): array
+    {
+        return DiningTable::query()
+            ->where('outlet_id', $outletId)
+            ->where('is_active', true)
+            ->orderByRaw('LENGTH(code), code')
+            ->pluck('code')
+            ->all();
+    }
+
+    /**
      * @return Collection<int, array<string, mixed>>
      */
     public function catalog(): Collection

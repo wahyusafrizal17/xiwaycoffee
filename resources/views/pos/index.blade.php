@@ -16,31 +16,39 @@
             <button type="button" class="pos-web-alert" x-show="webOrders.length" x-cloak @click="webOpen = true">
                 <span class="pos-web-alert-dot" aria-hidden="true"></span>
                 <span class="font-semibold">Pesanan web baru</span>
-                <span class="text-white/75" x-text="webOrders.length + ' menunggu konfirmasi'"></span>
+                <span class="flex min-w-0 flex-wrap gap-1.5">
+                    <template x-for="web in webOrders.slice(0, 4)" :key="web.id">
+                        <span class="rounded-md bg-white/20 px-2 py-0.5 text-xs font-bold" x-text="web.table ? 'Meja ' + web.table : (web.customer || web.order_number)"></span>
+                    </template>
+                    <span class="text-white/75" x-show="webOrders.length > 4" x-text="'+' + (webOrders.length - 4)"></span>
+                </span>
                 <span class="ml-auto rounded-full bg-white px-3 py-1 text-xs font-bold text-brand">Lihat</span>
             </button>
-            <div class="flex flex-col gap-3 border-b border-[#efe9e2] bg-white px-4 py-3 sm:flex-row sm:items-center">
-                <div class="flex min-w-0 flex-1 gap-1.5 overflow-x-auto pb-0.5 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-                    <button type="button" class="pos-chip" :class="!category ? 'pos-chip-active' : 'pos-chip-idle'" @click="category = null">Semua</button>
+            @php
+                $categoryCounts = $products->groupBy('category_id')->map->count();
+            @endphp
+            <div class="pos-toolbar">
+                <label class="pos-search">
+                    <svg class="pointer-events-none absolute left-4 top-1/2 h-[18px] w-[18px] -translate-y-1/2 text-[#8a90a0]" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-4.3-4.3M10.5 18a7.5 7.5 0 1 1 0-15 7.5 7.5 0 0 1 0 15z"/></svg>
+                    <input type="search" placeholder="Cari menu…" x-model="search" x-ref="search" @keydown.escape="search = ''; $el.blur()" aria-label="Cari menu">
+                    <kbd x-show="!search">/</kbd>
+                </label>
+                <div class="pos-chips">
+                    <button type="button" class="pos-chip" :class="!category ? 'pos-chip-active' : 'pos-chip-idle'" @click="category = null">Semua <small>{{ $products->count() + $bundles->count() }}</small></button>
                     @if ($bundles->isNotEmpty())
-                        <button type="button" class="pos-chip" :class="category === 'bundle' ? 'pos-chip-active' : 'pos-chip-idle'" @click="category = 'bundle'">Paket</button>
+                        <button type="button" class="pos-chip" :class="category === 'bundle' ? 'pos-chip-active' : 'pos-chip-idle'" @click="category = 'bundle'">Paket <small>{{ $bundles->count() }}</small></button>
                     @endif
                     @foreach ($categories as $category)
-                        <button type="button" class="pos-chip" :class="category == {{ $category->id }} ? 'pos-chip-active' : 'pos-chip-idle'" @click="category = {{ $category->id }}">{{ $category->name }}</button>
+                        <button type="button" class="pos-chip" :class="category == {{ $category->id }} ? 'pos-chip-active' : 'pos-chip-idle'" @click="category = {{ $category->id }}">{{ $category->name }} <small>{{ $categoryCounts[$category->id] ?? 0 }}</small></button>
                     @endforeach
                 </div>
-                <div class="relative w-full shrink-0 sm:w-56">
-                    <svg class="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M21 21l-4.3-4.3M10.5 18a7.5 7.5 0 1 1 0-15 7.5 7.5 0 0 1 0 15z"/></svg>
-                    <input class="input !h-10 !rounded-full !border-transparent !bg-[#f4f0eb] !py-2 !pl-9 !text-[13px] focus:!border-[#d9d0c6] focus:!bg-white" type="search" placeholder="Cari menu..." x-model="search">
-                </div>
             </div>
-            <div class="grid flex-1 auto-rows-min grid-cols-2 gap-3 overflow-y-auto p-4 sm:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5">
+            <div class="pos-grid">
                 @foreach ($bundles as $bundle)
                     @php [$normalMin, $normalMax] = $bundle->normalBounds(); @endphp
                     <article class="menu-card" x-show="(!category || category === 'bundle') && productMatch({{ Js::from(strtolower(trim(($bundle->campaign ? $bundle->campaign.' ' : '').$bundle->name))) }})" @click="beginBundle({{ $bundle->id }})">
                         <div class="menu-card-visual">
                             <img src="{{ $bundle->product?->imageUrl() ?? asset('images/menu/placeholder.svg') }}" alt="{{ $bundle->name }}" class="menu-card-photo" loading="lazy" onerror="this.onerror=null;this.src='{{ asset('images/menu/placeholder.svg') }}'">
-                            <span class="menu-card-add" aria-hidden="true"><svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-width="2.4" d="M12 5v14M5 12h14"/></svg></span>
                         </div>
                         <div class="menu-card-body">
                             <div class="menu-card-meta">
@@ -50,7 +58,10 @@
                             @if ($normalMin > (float) $bundle->price)
                                 <p class="text-[12px] text-muted line-through">{{ $normalMax > $normalMin ? money($normalMin).' – '.money($normalMax) : money($normalMin) }}</p>
                             @endif
-                            <p class="menu-card-price">{{ money($bundle->price) }}</p>
+                            <div class="menu-card-foot">
+                                <p class="menu-card-price">{{ money($bundle->price) }}</p>
+                                <span class="menu-card-add" aria-hidden="true"><svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-width="2.4" d="M12 5v14M5 12h14"/></svg></span>
+                            </div>
                             @if ($bundle->requirement)
                                 <p class="text-[11px] text-muted">{{ $bundle->requirement }}</p>
                             @endif
@@ -60,6 +71,7 @@
                 @foreach ($products as $product)
                     @php
                         $hasOptions = $product->optionGroups->contains(fn ($g) => $g->options->contains(fn ($o) => $o->is_active));
+                        $monogram = collect(preg_split('/\s+/', trim($product->name)))->filter()->take(2)->map(fn ($w) => mb_strtoupper(mb_substr($w, 0, 1)))->implode('');
                     @endphp
                     <article
                         class="menu-card"
@@ -67,8 +79,11 @@
                         @click="beginAdd({{ $product->id }}, null, null)"
                     >
                         <div class="menu-card-visual">
-                            <img src="{{ $product->imageUrl() }}" alt="{{ $product->name }}" class="menu-card-photo" loading="lazy" onerror="this.onerror=null;this.src='{{ asset('images/menu/placeholder.svg') }}'">
-                            <span class="menu-card-add" aria-hidden="true"><svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-width="2.4" d="M12 5v14M5 12h14"/></svg></span>
+                            @if ($product->image)
+                                <img src="{{ $product->imageUrl() }}" alt="{{ $product->name }}" class="menu-card-photo" loading="lazy" onerror="this.replaceWith(Object.assign(document.createElement('span'), { className: 'menu-card-mono', textContent: {{ Js::from($monogram) }} }))">
+                            @else
+                                <span class="menu-card-mono">{{ $monogram }}</span>
+                            @endif
                         </div>
                         <div class="menu-card-body">
                             <div class="menu-card-meta">
@@ -78,7 +93,10 @@
                                 @endif
                             </div>
                             <h3 class="menu-card-name">{{ $product->name }}</h3>
-                            <p class="menu-card-price">{{ money($product->price) }}</p>
+                            <div class="menu-card-foot">
+                                <p class="menu-card-price">{{ money($product->price) }}</p>
+                                <span class="menu-card-add" aria-hidden="true"><svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-width="2.4" d="M12 5v14M5 12h14"/></svg></span>
+                            </div>
                             @if ($product->variants->count())
                                 <div class="mt-0.5 flex flex-wrap gap-1" @click.stop>
                                     @foreach ($product->variants as $variant)
@@ -93,8 +111,11 @@
         </section>
 
         <button type="button" class="pos-cart-fab" @click="cartOpen = true" x-show="!cartOpen">
-            <span>Order</span>
-            <span class="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-white/15 px-1.5 text-[11px]" x-text="(order?.items || []).reduce((n, i) => n + Number(i.quantity || 0), 0) || 0"></span>
+            <span class="inline-flex items-center gap-2">
+                <span class="inline-flex h-7 min-w-7 items-center justify-center rounded-lg bg-white/15 px-1.5 text-[13px] font-bold" x-text="itemCount()"></span>
+                Lihat pesanan
+            </span>
+            <span class="font-bold tabular-nums" x-text="formatMoney(order?.grand_total || 0)"></span>
         </button>
 
         <div class="pos-cart-backdrop" x-show="cartOpen" x-cloak x-transition.opacity.duration.150ms @click="cartOpen = false"></div>
@@ -103,24 +124,31 @@
             class="order-panel pos-cart-sheet"
             :class="[cartOpen ? 'flex' : 'hidden lg:flex', (busy && !payOpen) ? 'pointer-events-none' : '']"
         >
-            <div class="border-b border-[#f1ece6] px-5 pb-4 pt-4">
-                <div class="mx-auto mb-3 h-1 w-10 rounded-full bg-[#e5e5e5] lg:hidden"></div>
-                <div class="flex items-center justify-end gap-3 empty:hidden">
+            <div class="order-head">
+                <div class="mx-auto mb-3 h-1 w-10 rounded-full bg-[#e5e1da] lg:hidden"></div>
+                <div class="mb-3 flex items-center justify-between gap-3">
+                    <div class="min-w-0">
+                        <h2 class="text-[17px] font-bold tracking-tight text-heading">Pesanan <span class="ml-1 rounded-md bg-[#f4f1ec] px-1.5 py-0.5 align-middle text-[12px] font-semibold text-muted" x-show="itemCount()" x-text="itemCount() + ' item'"></span></h2>
+                        <p class="mt-0.5 truncate text-[12px] text-muted" x-text="order?.order_number ? order.order_number + (order?.notes ? ' · ' + order.notes : '') : 'Order baru'"></p>
+                    </div>
                     <div class="flex shrink-0 items-center gap-1.5">
-                        <span class="rounded-full bg-brand-soft px-2 py-0.5 text-[10px] font-semibold text-brand" x-show="order?.status === 'held'" x-cloak>Hold</span>
-                        <span class="rounded-full bg-[#f3f0ec] px-2 py-0.5 text-[10px] font-medium text-muted" x-show="order?.estimated_ready_at && order?.status !== 'held'" x-text="etaLabel()" x-cloak></span>
-                        <button type="button" class="rounded-lg px-2 py-1 text-xs font-medium text-muted hover:bg-[#f3f0ec] lg:hidden" @click="cartOpen = false">Tutup</button>
+                        <span class="rounded-md bg-brand-soft px-2 py-1 text-[11px] font-semibold text-brand" x-show="order?.status === 'held'" x-cloak>Hold</span>
+                        <span class="rounded-md bg-[#f4f1ec] px-2 py-1 text-[11px] font-medium text-muted" x-show="order?.estimated_ready_at && order?.status !== 'held'" x-text="etaLabel()" x-cloak></span>
+                        <button type="button" class="pos-hold-btn !h-9 !rounded-xl !px-3 !text-[12px]" @click="openHeldList()" :disabled="busy" title="Order tertunda">
+                            Hold
+                            <span class="inline-flex h-5 min-w-5 items-center justify-center rounded-md bg-brand px-1 text-[10px] font-bold text-white" x-show="heldCount() > 0" x-text="heldCount()" x-cloak></span>
+                        </button>
+                        <button type="button" class="flex h-9 w-9 items-center justify-center rounded-xl text-muted hover:bg-[#f4f1ec] lg:hidden" @click="cartOpen = false" aria-label="Tutup">✕</button>
                     </div>
                 </div>
-                <div class="mt-2 grid grid-cols-3 gap-1 rounded-full bg-[#f4f0eb] p-1">
-                    <button type="button" class="rounded-full px-2 py-2 text-[12px] font-semibold transition" :class="order_type === 'dine_in' ? 'bg-white text-heading shadow-sm' : 'text-muted'" @click="setOrderType('dine_in')">Makan Disini</button>
-                    <button type="button" class="rounded-full px-2 py-2 text-[12px] font-semibold transition" :class="order_type === 'pickup' ? 'bg-white text-heading shadow-sm' : 'text-muted'" @click="setOrderType('pickup')">Bawa Pulang</button>
-                    <button type="button" class="rounded-full px-2 py-2 text-[12px] font-semibold transition" :class="order_type === 'online' ? 'bg-white text-heading shadow-sm' : 'text-muted'" @click="setOrderType('online')">Online</button>
+                <div class="order-seg">
+                    <button type="button" :class="order_type === 'dine_in' && 'is-active'" @click="setOrderType('dine_in')">Makan di sini</button>
+                    <button type="button" :class="order_type === 'pickup' && 'is-active'" @click="setOrderType('pickup')">Bawa pulang</button>
+                    <button type="button" :class="order_type === 'online' && 'is-active'" @click="setOrderType('online')">Online</button>
                 </div>
                 <div class="mt-2.5" x-show="needsTable()" x-cloak>
-                    <label class="mb-1 block text-[11px] font-semibold uppercase tracking-[0.08em] text-muted">Nomor meja</label>
-                    <select class="input !h-10 !rounded-full !border-[#ece6df] !px-4 text-[13px]" x-model="table_id">
-                        <option value="">Pilih meja</option>
+                    <select class="order-select" x-model="table_id" aria-label="Nomor meja">
+                        <option value="">Pilih nomor meja</option>
                         <template x-for="table in tables" :key="table.id">
                             <option :value="String(table.id)" x-text="'Meja ' + table.code"></option>
                         </template>
@@ -128,26 +156,26 @@
                 </div>
             </div>
 
-            <div class="flex-1 overflow-y-auto px-4 py-1">
+            <div class="flex-1 overflow-y-auto px-5 py-1">
                 <template x-if="!order || !order.items?.length">
-                    <div class="my-3 flex h-[calc(100%-1.5rem)] min-h-28 flex-col items-center justify-center rounded-2xl border border-dashed border-[#e6dfd7] px-4 text-center">
-                        <span class="mb-3 flex h-11 w-11 items-center justify-center rounded-full bg-[#f4f0eb] text-[#9a8f85]"><svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M3 3h2l2.4 12.2a2 2 0 002 1.6h7.7a2 2 0 002-1.5L21 8H6"/><circle cx="10" cy="20" r="1.2"/><circle cx="17" cy="20" r="1.2"/></svg></span>
-                        <p class="text-sm font-semibold text-heading">Belum ada item</p>
-                        <p class="mt-1 text-xs text-muted">Ketuk menu untuk menambah.</p>
+                    <div class="flex h-full min-h-40 flex-col items-center justify-center px-6 text-center">
+                        <span class="mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-[#f4f1ec] text-[#8a90a0]"><svg class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7" d="M3 3h2l2.4 12.2a2 2 0 002 1.6h7.7a2 2 0 002-1.5L21 8H6"/><circle cx="10" cy="20" r="1.2"/><circle cx="17" cy="20" r="1.2"/></svg></span>
+                        <p class="text-[15px] font-semibold text-heading">Belum ada item</p>
+                        <p class="mt-1 text-[13px] text-muted">Ketuk menu di kiri, atau tekan <kbd class="rounded border border-[#e3ddd3] px-1.5 text-[11px] font-semibold">/</kbd> untuk cari.</p>
                     </div>
                 </template>
                 <template x-for="item in (order?.items || [])" :key="item.id">
                     <div class="order-item">
                         <div class="flex items-start justify-between gap-3">
                             <div class="min-w-0">
-                                <p class="line-clamp-2 text-[14px] font-semibold leading-snug text-heading" x-text="item.name"></p>
-                                <p class="mt-0.5 text-[12px] tabular-nums text-muted" x-text="formatMoney(item.unit_price) + ' × ' + Number(item.quantity)"></p>
+                                <p class="line-clamp-2 text-[14.5px] font-semibold leading-snug text-heading" x-text="item.name"></p>
+                                <p class="mt-0.5 text-[12.5px] tabular-nums text-muted" x-text="formatMoney(item.unit_price) + ' / item'"></p>
                                 <span class="mt-1.5 inline-flex items-center gap-1 rounded-full bg-[#eaf6ee] px-2 py-0.5 text-[10px] font-semibold text-[#166534]" x-show="item.sent_at" x-cloak>
                                     <svg class="h-3 w-3" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.4" d="M5 13l4 4L19 7"/></svg>
                                     Terkirim ke dapur
                                 </span>
                             </div>
-                            <p class="shrink-0 text-[14px] font-bold tabular-nums text-heading" x-text="formatMoney(item.total)"></p>
+                            <p class="shrink-0 text-[14.5px] font-bold tabular-nums text-heading" x-text="formatMoney(item.total)"></p>
                         </div>
                         <div class="mt-2.5 flex items-center gap-2">
                             <div class="order-qty">
@@ -156,7 +184,7 @@
                                 <button type="button" @click="changeQty(item, 1)" aria-label="Tambah">+</button>
                             </div>
                             <input class="order-note" placeholder="Catatan" x-model="item.notes" @change="updateItem(item)">
-                            <button type="button" class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[#a59c93] transition hover:bg-brand-soft hover:text-brand" @click="removeItem(item.id)" title="Hapus" aria-label="Hapus item">
+                            <button type="button" class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-[#9aa0ad] transition hover:bg-[#fdecec] hover:text-[#b42318]" @click="removeItem(item.id)" title="Hapus" aria-label="Hapus item">
                                 <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M4 7h16M10 11v6M14 11v6M5 7l1 12a2 2 0 002 2h8a2 2 0 002-2l1-12M9 7V4h6v3"/></svg>
                             </button>
                         </div>
@@ -164,50 +192,40 @@
                 </template>
             </div>
 
-            <div class="space-y-3 border-t border-[#f1ece6] bg-[#fcfaf8] px-5 py-4">
+            <div class="order-foot">
                 <div class="order-row text-muted">
                     <span>Subtotal</span>
-                    <span class="font-medium text-heading" x-text="formatMoney(order?.subtotal || 0)"></span>
+                    <span class="font-semibold tabular-nums text-heading" x-text="formatMoney(order?.subtotal || 0)"></span>
                 </div>
-                <div class="space-y-1.5">
-                    <div class="order-row text-muted">
-                        <span>Diskon</span>
-                        <span class="font-medium" :class="Number(order?.discount_amount || 0) > 0 ? 'text-brand' : 'text-heading'" x-text="discountLine()"></span>
-                    </div>
-                    <select class="h-10 w-full rounded-full border border-[#ece6df] bg-white px-4 text-[13px] text-heading outline-none focus:border-[#d9d0c6]" x-model="discount_id" @change="applyDiscount()">
+                <div class="flex items-center gap-2">
+                    <select class="order-select !h-10 !text-[13px]" x-model="discount_id" @change="applyDiscount()" aria-label="Diskon">
                         <option value="">Tanpa diskon</option>
                         @foreach ($discounts as $discount)
                             <option value="{{ $discount->id }}">{{ $discount->name }} · {{ $discount->valueLabel() }}</option>
                         @endforeach
                     </select>
-                    <p class="text-[11px] text-[#c2410c]" x-show="discountHint()" x-text="discountHint()" x-cloak></p>
+                    <span class="shrink-0 text-[13.5px] font-semibold tabular-nums" :class="Number(order?.discount_amount || 0) > 0 ? 'text-[#15803d]' : 'text-muted'" x-text="discountLine()"></span>
                 </div>
+                <p class="text-[11.5px] text-[#c2410c]" x-show="discountHint()" x-text="discountHint()" x-cloak></p>
                 <div class="order-row text-muted" x-show="Number(order?.tax_amount || 0) > 0" x-cloak>
                     <span>Charge</span>
-                    <span class="font-medium text-heading" x-text="formatMoney(order?.tax_amount || 0)"></span>
+                    <span class="font-semibold tabular-nums text-heading" x-text="formatMoney(order?.tax_amount || 0)"></span>
                 </div>
-                <div class="flex items-end justify-between border-t border-dashed border-[#e6dfd7] pt-3">
-                    <span class="text-[13px] font-semibold text-heading">Total</span>
-                    <span class="text-[26px] font-bold leading-none tracking-tight tabular-nums text-heading" x-text="formatMoney(order?.grand_total || 0)"></span>
-                </div>
-                <p class="text-xs font-medium text-brand" x-show="notice" x-text="notice" x-cloak></p>
-                <div class="grid grid-cols-[1fr_1.6fr] gap-2">
-                    <button type="button" class="inline-flex h-12 items-center justify-center gap-2 rounded-2xl border border-[#e6dfd7] bg-white px-4 text-sm font-semibold text-heading transition hover:bg-[#faf9f7] disabled:cursor-not-allowed disabled:opacity-40" @click="hold()" :disabled="!order?.items?.length || busy">
+                <p class="rounded-xl bg-brand-soft px-3 py-2 text-[12px] font-medium text-brand" x-show="notice" x-text="notice" x-cloak></p>
+                <p class="text-center text-[12px] font-medium text-[#c2410c]" x-show="order?.items?.length && needsTable() && !table_id" x-cloak>Pilih nomor meja dulu untuk bayar.</p>
+                <div class="grid grid-cols-[auto_1fr] gap-2 pt-1">
+                    <button type="button" class="pos-hold-btn" @click="hold()" :disabled="!order?.items?.length || busy" title="Simpan sebagai hold">
                         <svg x-show="busy && busyLabel === 'Menyimpan hold…'" x-cloak class="h-3.5 w-3.5 animate-spin" viewBox="0 0 24 24" fill="none" aria-hidden="true">
                             <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="3"></circle>
                             <path class="opacity-90" fill="currentColor" d="M4 12a8 8 0 018-8v3a5 5 0 00-5 5H4z"></path>
                         </svg>
+                        <svg x-show="!(busy && busyLabel === 'Menyimpan hold…')" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 9v6m4-6v6M12 21a9 9 0 110-18 9 9 0 010 18z"/></svg>
                         Hold
-                        <span
-                            class="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-heading px-1.5 text-[10px] font-bold leading-none text-white"
-                            x-show="heldCount() > 0"
-                            x-text="heldCount()"
-                            x-cloak
-                            @click.stop="openHeldList()"
-                            title="Lihat order hold"
-                        ></span>
                     </button>
-                    <button type="button" class="inline-flex h-12 items-center justify-center gap-2 rounded-2xl bg-brand px-4 text-[15px] font-bold text-white shadow-[0_10px_22px_-12px_rgba(232,25,44,0.9)] transition hover:bg-brand-dark active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40 disabled:shadow-none" @click="openPay()" :disabled="!canPay()">Bayar</button>
+                    <button type="button" class="pos-pay-btn" @click="openPay()" :disabled="!canPay()">
+                        <span class="text-[16px] font-bold">Bayar</span>
+                        <span class="text-[19px] font-bold tabular-nums tracking-tight" x-text="formatMoney(order?.grand_total || 0)"></span>
+                    </button>
                 </div>
             </div>
         </aside>
@@ -426,7 +444,7 @@
                 <template x-for="held in visibleHeld()" :key="held.id">
                     <button type="button" class="flex w-full items-center justify-between gap-3 rounded-xl border border-line px-4 py-3 text-left transition hover:border-brand hover:bg-brand-soft disabled:opacity-50" @click="recall(held.id)" :disabled="busy">
                         <span>
-                            <span class="block text-sm font-semibold text-heading" x-text="held.customer || held.order_number"></span>
+                            <span class="block text-sm font-semibold text-heading"><span class="mr-1.5 rounded-md bg-heading px-1.5 py-0.5 text-[11px] font-bold text-white" x-show="held.table" x-text="'Meja ' + held.table"></span><span x-text="held.customer || held.order_number"></span></span>
                             <span class="mt-0.5 block text-xs text-muted" x-text="heldMeta(held)"></span>
                             <span class="mt-0.5 block text-xs text-muted" x-text="held.held_label"></span>
                         </span>
@@ -463,10 +481,16 @@
                 <template x-for="web in webOrders" :key="web.id">
                     <article class="rounded-xl border border-line p-4">
                         <div class="flex items-start justify-between gap-3">
-                            <div class="min-w-0">
+                            <div class="flex min-w-0 items-start gap-3">
+                                <div class="flex h-14 min-w-14 shrink-0 flex-col items-center justify-center rounded-xl bg-heading px-2 text-white" :class="!web.table && '!bg-[#efebe6] !text-heading'">
+                                    <span class="text-[9px] font-semibold uppercase tracking-[0.14em] opacity-70">Meja</span>
+                                    <span class="text-lg font-bold leading-none" x-text="web.table || '—'"></span>
+                                </div>
+                                <div class="min-w-0">
                                 <p class="text-sm font-semibold text-heading" x-text="web.customer || web.order_number"></p>
-                                <p class="mt-0.5 text-xs text-muted" x-text="[web.table ? `Meja ${web.table}` : 'Ambil di kasir', web.order_number, web.held_label].filter(Boolean).join(' · ')"></p>
+                                <p class="mt-0.5 text-xs text-muted" x-text="[web.table ? `Antar ke Meja ${web.table}` : 'Tanpa meja', web.order_number, web.held_label].filter(Boolean).join(' · ')"></p>
                                 <p class="mt-0.5 text-xs text-muted" x-show="web.phone" x-text="'HP ' + web.phone"></p>
+                                </div>
                             </div>
                             <span class="shrink-0 text-sm font-bold text-heading" x-text="formatMoney(web.grand_total)"></span>
                         </div>
@@ -541,15 +565,52 @@ function posApp() {
             window.addEventListener('online', () => { this.online = true; this.flushQueue(); });
             window.addEventListener('offline', () => { this.online = false; });
             this.restoreDraft();
+            // Shortcut kasir: "/" fokus ke pencarian menu.
+            window.addEventListener('keydown', (e) => {
+                if (e.key === '/' && !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '') && !this.payOpen) {
+                    e.preventDefault();
+                    this.$refs.search?.focus();
+                }
+            });
             this.loadHeld();
             this.pollWeb();
-            setInterval(() => this.pollWeb(), 10000);
+            this.startWebTicker();
             document.addEventListener('pointerdown', () => this.unlockSound(), { once: true });
-            // Bunyi berulang selama masih ada pesanan web yang belum dikonfirmasi kasir.
-            setInterval(() => { if (this.pendingWeb().length) this.beep(); }, 3000);
+            // Begitu tab POS dibuka lagi, langsung cek tanpa menunggu tick.
+            document.addEventListener('visibilitychange', () => { if (!document.hidden) this.pingWeb(); });
+        },
+        startWebTicker() {
+            // Timer di Web Worker: tidak diperlambat Chrome saat tab POS di belakang / tidak aktif.
+            let tick = 0;
+            const onTick = () => {
+                tick++;
+                if (tick % 2 === 0) this.pingWeb();                          // cek pesanan baru tiap 2 detik
+                if (tick % 3 === 0 && this.pendingWeb().length) this.beep(); // bunyi ulang tiap 3 detik
+            };
+            try {
+                const code = 'setInterval(() => postMessage(1), 1000);';
+                const worker = new Worker(URL.createObjectURL(new Blob([code], { type: 'text/javascript' })));
+                worker.onmessage = onTick;
+            } catch (e) {
+                setInterval(onTick, 1000);
+            }
+        },
+        async pingWeb() {
+            if (!this.online || this._pinging) return;
+            this._pinging = true;
+            try {
+                const res = await fetch(this.appUrl('{{ route('pos.web-orders.ping', absolute: false) }}'), { headers: { Accept: 'application/json' }, cache: 'no-store' });
+                if (!res.ok) return;
+                const ping = await res.json();
+                const known = this.webOrders.length ? Math.max(...this.webOrders.map((web) => web.id)) : 0;
+                if (ping.count !== this.webOrders.length || ping.last_id !== known) await this.pollWeb();
+            } catch (e) {
+            } finally {
+                this._pinging = false;
+            }
         },
         async pollWeb() {
-            if (!this.online || document.hidden && this.webSeen !== null) return;
+            if (!this.online) return;
             try {
                 const list = await this.request('{{ route('pos.web-orders', absolute: false) }}', { headers: await this.csrf() });
                 const ids = list.map((web) => web.id);
@@ -566,14 +627,15 @@ function posApp() {
         announceWeb(fresh) {
             this.beep();
             const first = fresh[0];
-            const where = first.table ? `Meja ${first.table}` : 'Ambil di kasir';
-            const text = fresh.length > 1 ? `${fresh.length} pesanan baru dari web.` : `${first.customer || first.order_number} · ${where} · ${this.formatMoney(first.grand_total)}`;
+            const tables = fresh.map((web) => web.table ? `Meja ${web.table}` : (web.customer || web.order_number));
+            const title = fresh.length > 1 ? `Pesanan baru: ${tables.join(', ')}` : `${tables[0]} · pesanan baru`;
+            const text = fresh.length > 1 ? `${fresh.length} pesanan dari web menunggu konfirmasi.` : `${first.customer || first.order_number} · ${this.formatMoney(first.grand_total)} · antar ke meja`;
             if (window.Swal) {
-                Swal.fire({ toast: true, position: 'top-end', icon: 'info', title: 'Pesanan web baru', text, showConfirmButton: true, confirmButtonText: 'Lihat', confirmButtonColor: '#1a2f5a', timer: 15000, timerProgressBar: true })
+                Swal.fire({ toast: true, position: 'top-end', icon: 'info', title, text, showConfirmButton: true, confirmButtonText: 'Lihat', confirmButtonColor: '#1a2f5a', timer: 15000, timerProgressBar: true })
                     .then((result) => { if (result.isConfirmed) this.webOpen = true; });
             }
             if ('Notification' in window && Notification.permission === 'granted' && document.hidden) {
-                new Notification('Pesanan web baru', { body: text });
+                new Notification(title, { body: text });
             }
         },
         soundGain: 3.2,
@@ -646,7 +708,7 @@ function posApp() {
             try {
                 await this.request(`/pos/${web.id}/confirm-web`, { method: 'POST', headers: await this.csrf() });
                 this.webOrders = this.webOrders.filter((item) => item.id !== web.id);
-                this.notice = `Pesanan ${web.customer || web.order_number} dikonfirmasi & dikirim ke bar/dapur. Bayar di kasir lewat daftar Hold.`;
+                this.notice = `${web.table ? 'Meja ' + web.table : (web.customer || web.order_number)} dikonfirmasi & dikirim ke bar/dapur — antar ke meja. Bayar lewat daftar Hold.`;
                 if (!this.webOrders.length) this.webOpen = false;
                 await this.loadHeld();
             } catch (e) {
@@ -674,6 +736,9 @@ function posApp() {
             } finally {
                 this.webBusy = false;
             }
+        },
+        itemCount() {
+            return (this.order?.items || []).reduce((n, i) => n + Number(i.quantity || 0), 0);
         },
         visibleHeld() {
             return (this.heldOrders || []).filter((held) => held.id !== this.order?.id);

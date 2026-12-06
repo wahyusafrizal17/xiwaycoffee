@@ -14,6 +14,7 @@
     submitUrl: @js($submitUrl),
     enabled: @js($enabled),
     table: @js($table?->code),
+    tables: @js($tables),
 })">
     <header class="xo-top">
         <div class="xo-shell xo-top-row">
@@ -23,7 +24,7 @@
             @if ($table)
                 <span class="xo-table">Meja <b>{{ $table->code }}</b></span>
             @else
-                <span class="xo-table is-plain">Ambil di kasir</span>
+                <span class="xo-table" :class="!pickedTable && 'is-plain'" x-text="pickedTable ? 'Meja ' + pickedTable : 'Pilih meja'"></span>
             @endif
         </div>
         <div class="xo-shell">
@@ -47,7 +48,7 @@
 
         <div class="xo-intro">
             <h1>Mau pesan apa hari ini?</h1>
-            <p>Pilih menu, kirim pesanan, lalu kasir akan mengonfirmasi. Pembayaran di kasir setelah pesanan diantar.</p>
+            <p>Pilih menu dan kirim pesanan — kasir yang konfirmasi dan mengantar ke meja{{ $table ? ' '.$table->code : 'mu' }}. Bayar di kasir.</p>
         </div>
 
         <template x-for="group in visibleGroups()" :key="group.category">
@@ -141,7 +142,7 @@
             <div class="xo-sheet-head">
                 <div>
                     <h3>Pesananmu</h3>
-                    <p class="xo-muted">{{ $table ? 'Meja '.$table->code : 'Ambil di kasir' }}</p>
+                    <p class="xo-muted">{{ $table ? 'Diantar ke Meja '.$table->code : 'Diantar ke meja kamu' }}</p>
                 </div>
                 <button type="button" class="xo-close" @click="checkoutOpen = false" :disabled="sending" aria-label="Tutup">✕</button>
             </div>
@@ -166,6 +167,14 @@
             </ul>
             <div class="xo-sum"><span>Subtotal</span><b x-text="money(subtotal())"></b></div>
             <p class="xo-muted xo-small">Total akhir (termasuk charge bila ada) dihitung kasir. Bayar di kasir.</p>
+            @unless ($table)
+                <label class="xo-field"><span>Nomor meja <em>*</em></span>
+                    <select x-model="pickedTable" required>
+                        <option value="">Pilih nomor meja kamu</option>
+                        <template x-for="code in tables" :key="code"><option :value="code" x-text="'Meja ' + code" :selected="code === pickedTable"></option></template>
+                    </select>
+                </label>
+            @endunless
             <label class="xo-field"><span>Nama <em>*</em></span><input type="text" x-model="name" required maxlength="60" autocomplete="name" placeholder="Supaya kasir bisa memanggilmu"></label>
             <label class="xo-field"><span>No. HP / WhatsApp <em>*</em></span><input type="tel" x-model="phone" required maxlength="20" inputmode="tel" autocomplete="tel" placeholder="08xxxxxxxxxx"></label>
             <label class="xo-field"><span>Catatan pesanan <small>(opsional)</small></span><input type="text" x-model="note" maxlength="255" placeholder="Mis. minta sedotan kertas"></label>
@@ -179,10 +188,10 @@
 
 @push('scripts')
 <script>
-function selfOrder({ catalog, submitUrl, enabled, table }) {
+function selfOrder({ catalog, submitUrl, enabled, table, tables }) {
     const storeKey = 'xiway-cart-' + (table || 'umum');
     return {
-        catalog, submitUrl, enabled, table,
+        catalog, submitUrl, enabled, table, tables, pickedTable: '',
         tab: 'all', query: '',
         cart: [], current: null, picked: [], qty: 1, lineNote: '', sheetError: '',
         checkoutOpen: false, name: '', phone: '', note: '', error: '', sending: false,
@@ -192,13 +201,15 @@ function selfOrder({ catalog, submitUrl, enabled, table }) {
                 this.cart = Array.isArray(saved.cart) ? saved.cart : [];
                 this.name = saved.name || '';
                 this.phone = saved.phone || '';
+                if (!table && tables.includes(saved.table)) this.pickedTable = saved.table;
             } catch (e) {}
+            this.$watch('pickedTable', () => this.persist());
             this.$watch('cart', () => this.persist());
             this.$watch('name', () => this.persist());
             this.$watch('phone', () => this.persist());
         },
         persist() {
-            try { localStorage.setItem(storeKey, JSON.stringify({ cart: this.cart, name: this.name, phone: this.phone })); } catch (e) {}
+            try { localStorage.setItem(storeKey, JSON.stringify({ cart: this.cart, name: this.name, phone: this.phone, table: this.pickedTable })); } catch (e) {}
         },
         money(v) { return 'Rp ' + Math.round(v || 0).toLocaleString('id-ID'); },
         visibleGroups() {
@@ -268,6 +279,7 @@ function selfOrder({ catalog, submitUrl, enabled, table }) {
         async submit() {
             if (this.sending) return;
             this.error = '';
+            if (!this.table && !this.pickedTable) { this.error = 'Pilih nomor meja dulu supaya pesanan bisa diantar.'; return; }
             if (!this.name.trim()) { this.error = 'Nama wajib diisi.'; return; }
             if (!/^(\+?62|0)8\d{7,12}$/.test(this.phone.replace(/[\s\-.]/g, ''))) { this.error = 'Nomor HP wajib diisi dengan benar, mis. 0812xxxxxxx.'; return; }
             this.sending = true;
@@ -282,6 +294,7 @@ function selfOrder({ catalog, submitUrl, enabled, table }) {
                     body: JSON.stringify({
                         name: this.name.trim(),
                         phone: this.phone.trim(),
+                        table: this.table ? null : this.pickedTable,
                         note: this.note.trim() || null,
                         items: this.cart.map((l) => ({ product_id: l.product_id, quantity: l.quantity, option_ids: l.option_ids, notes: l.notes || null })),
                     }),

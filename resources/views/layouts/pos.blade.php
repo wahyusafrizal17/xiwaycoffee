@@ -5,16 +5,24 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>POS · {{ config('app.name') }}</title>
+    <link rel="icon" type="image/png" href="{{ asset('images/logo/xiway-favicon.png') }}">
+    <link rel="preconnect" href="https://fonts.bunny.net">
+    <link href="https://fonts.bunny.net/css?family=inter:400,500,600,700,800&display=swap" rel="stylesheet">
     @vite(['resources/css/app.css', 'resources/js/app.js'])
     <script>window.RasaQz = { printer: @json($qzPrinter ?? setting('qz_printer', '')) };</script>
     <script src="https://cdn.jsdelivr.net/npm/qz-tray@2.2.5/qz-tray.js"></script>
     @include('layouts.partials.qz-print')
 </head>
-<body class="h-screen overflow-hidden bg-[#f5f2ee] text-ink">
+<body class="pos-body h-screen overflow-hidden">
     <div class="flex h-screen flex-col">
-        <header class="relative z-40 flex h-14 shrink-0 items-center justify-between gap-3 overflow-visible border-b border-[#ebe7e2] bg-white/90 px-4 backdrop-blur">
-            <div class="flex shrink-0 items-center gap-3">
-                <img src="{{ asset('images/logo/xiway-wordmark.png') }}" alt="Xiway Pos" class="h-10 w-auto max-w-[140px] object-contain">
+        <header class="pos-topbar">
+            <div class="flex shrink-0 items-center gap-4">
+                <img src="{{ asset('images/logo/xiway-wordmark.png') }}" alt="Xiway Coffee" class="h-9 w-auto max-w-[120px] object-contain">
+                <span class="hidden h-7 w-px bg-[#e6e1d8] sm:block"></span>
+                <div class="hidden leading-tight sm:block" x-data="{ now: new Date() }" x-init="setInterval(() => now = new Date(), 15000)">
+                    <p class="text-[13px] font-semibold text-heading" x-text="now.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })"></p>
+                    <p class="text-[11px] text-muted" x-text="now.toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'short' })"></p>
+                </div>
             </div>
             <div class="flex min-w-0 flex-1 items-center justify-end gap-1.5 sm:gap-2">
                 @if (auth()->user()->canSwitchOutlet())
@@ -22,15 +30,15 @@
                         @foreach (request()->except('switch_outlet') as $k => $v)
                             @if (!is_array($v)) <input type="hidden" name="{{ $k }}" value="{{ $v }}"> @endif
                         @endforeach
-                        <select name="switch_outlet" onchange="this.form.submit()" class="input !w-full !max-w-[180px] !rounded-xl !border-[#ebe7e2] !bg-[#faf9f7] !py-1.5 !text-[13px] sm:!w-auto">
+                        <select name="switch_outlet" onchange="this.form.submit()" class="pos-top-select">
                             @foreach (\App\Models\Outlet::query()->where('is_active', true)->get() as $outlet)
                                 <option value="{{ $outlet->id }}" @selected(current_outlet_id() === $outlet->id)>{{ $outlet->name }}</option>
                             @endforeach
                         </select>
                     </form>
                 @endif
-                <a href="{{ route('dashboard') }}" class="btn-ghost !hidden !rounded-xl !px-3 !py-2 text-xs sm:!inline-flex">Dashboard</a>
-                <a href="{{ route('orders.index') }}" class="btn-ghost !hidden !rounded-xl !px-3 !py-2 text-xs sm:!inline-flex">Orders</a>
+                <a href="{{ route('dashboard') }}" class="pos-top-link">Dashboard</a>
+                <a href="{{ route('orders.index') }}" class="pos-top-link">Orders</a>
                 <div class="shrink-0">
                     @include('layouts.partials.user-menu')
                 </div>

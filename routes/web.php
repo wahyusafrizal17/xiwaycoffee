@@ -107,6 +107,7 @@ Route::middleware(['auth', 'active', 'outlet'])->group(function () {
         Route::get('/', [PosController::class, 'index'])->name('index');
         Route::post('/display-focus', [MenuDisplayController::class, 'setFocus'])->name('display.focus');
         Route::get('/held', [PosController::class, 'held'])->name('held');
+        Route::get('/web-orders/ping', [PosController::class, 'webOrdersPing'])->name('web-orders.ping');
         Route::get('/web-orders', [PosController::class, 'webOrders'])->name('web-orders');
         Route::post('/{order}/confirm-web', [PosController::class, 'confirmWeb'])->name('web-orders.confirm');
         Route::post('/{order}/reject-web', [PosController::class, 'rejectWeb'])->name('web-orders.reject');

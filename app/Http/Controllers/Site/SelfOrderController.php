@@ -26,6 +26,7 @@ class SelfOrderController extends Controller
             'outlet' => $outlet,
             'enabled' => $this->selfOrders->enabled($outlet->id),
             'table' => $table,
+            'tables' => $table ? [] : $this->selfOrders->tableCodes($outlet->id),
             'catalog' => $this->selfOrders->catalog(),
             'submitUrl' => $request->fullUrl(),
         ]);
@@ -40,6 +41,7 @@ class SelfOrderController extends Controller
 
         $data = $request->validate([
             'name' => ['required', 'string', 'max:60'],
+            'table' => ['nullable', 'string', 'max:20'],
             'phone' => ['required', 'string', 'max:20', 'regex:/^(\+?62|0)8\d{7,12}$/'],
             'note' => ['nullable', 'string', 'max:255'],
             'items' => ['required', 'array', 'min:1', 'max:'.SelfOrderService::MAX_LINES],
@@ -55,8 +57,12 @@ class SelfOrderController extends Controller
             'items.required' => 'Keranjang masih kosong.',
         ]);
 
-        // Meja hanya dari link QR yang ditandatangani.
-        $table = $this->selfOrders->tableFromRequest($request->query('meja'), $request->hasValidSignature(), $outlet->id);
+        // Meja dari link QR meja (ditandatangani); kalau scan QR umum, pelanggan memilih nomor mejanya.
+        $table = $this->selfOrders->tableFromRequest($request->query('meja'), $request->hasValidSignature(), $outlet->id)
+            ?? $this->selfOrders->tableFromRequest($data['table'] ?? null, true, $outlet->id);
+        if (! $table) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['table' => 'Pilih nomor meja dulu supaya pesanan bisa diantar.']);
+        }
         $order = $this->selfOrders->place($outlet->id, $table, $data);
 
         return response()->json([

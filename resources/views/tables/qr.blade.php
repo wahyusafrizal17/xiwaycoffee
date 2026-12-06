@@ -176,8 +176,8 @@
                 <input type="checkbox" class="qr-pick" value="general" x-model="picked">
                 <img class="logo" src="{{ asset('images/logo/xiway-wordmark.png') }}" alt="XIWAY COFFEE">
                 <img class="qr" src="{{ $general['qr'] }}" alt="QR pesan umum">
-                <span class="table">Pesan &amp; ambil</span>
-                <span class="hint">Tanpa nomor meja — pesanan diambil di kasir.</span>
+                <span class="table">Pesan dari meja</span>
+                <span class="hint">Scan, pilih nomor mejamu, lalu pesan.<br>Kasir antar ke meja. Bayar di kasir.</span>
             </label>
         </div>
         @if ($tables->isEmpty())
