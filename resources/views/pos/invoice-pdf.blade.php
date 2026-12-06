@@ -11,6 +11,12 @@
             color: #1a1a1a;
             padding: 28px 32px;
         }
+        .logo {
+            display: block;
+            width: 130px;
+            height: auto;
+            margin-bottom: 10px;
+        }
         .brand {
             font-size: 15px;
             font-weight: bold;
@@ -21,26 +27,24 @@
             font-size: 11px;
             margin-bottom: 22px;
         }
-        .row {
+        /* Dompdf memotong float di dalam overflow:hidden (baris jadi tidak tampil), jadi pakai tabel. */
+        table.row, table.item {
             width: 100%;
-            margin-bottom: 10px;
-            overflow: hidden;
+            border-collapse: collapse;
         }
-        .row .label { float: left; color: #222; }
-        .row .value { float: right; text-align: right; color: #111; }
-        .status { color: #d97706; font-weight: bold; }
-        .status-done { color: #15803d; }
-        .status-cancel { color: #dc2626; }
+        table.row { margin-bottom: 8px; }
+        table.row td { padding: 0; vertical-align: top; }
+        .row .label { text-align: left; color: #222; }
+        .row .value { text-align: right; color: #111; white-space: nowrap; }
+        .row .status { color: #d97706; font-weight: bold; }
+        .row .status-done { color: #15803d; }
+        .row .status-cancel { color: #dc2626; }
         .items { margin: 18px 0 14px; }
-        .item {
-            width: 100%;
-            margin-bottom: 6px;
-            overflow: hidden;
-            font-size: 12px;
-        }
-        .item .name { float: left; max-width: 70%; }
-        .item .price { float: right; }
-        .item .note { clear: both; color: #888; font-size: 10px; padding-left: 2px; }
+        table.item { margin-bottom: 6px; font-size: 12px; }
+        table.item td { padding: 0; vertical-align: top; }
+        .item .name { text-align: left; width: 75%; }
+        .item .price { text-align: right; white-space: nowrap; }
+        .item .note { color: #888; font-size: 10px; padding-left: 2px; }
         .totals { margin-top: 6px; }
         .divider {
             border: none;
@@ -81,60 +85,42 @@
         };
     @endphp
 
+    @php $logoPath = public_path('images/logo/xiway-wordmark-pdf.png'); @endphp
+    @if (is_file($logoPath))
+        <img src="data:image/png;base64,{{ base64_encode(file_get_contents($logoPath)) }}" alt="Xiway Coffee" class="logo">
+    @endif
     <div class="brand">{{ $order->outlet?->name ?: config('app.name') }}</div>
     <div class="meta">{{ $order->order_number }}</div>
 
-    <div class="row">
-        <span class="label">Nama</span>
-        <span class="value">{{ $order->customer?->name ?: ($order->user?->name ?: '-') }}</span>
-    </div>
-    <div class="row">
-        <span class="label">Meja</span>
-        <span class="value">{{ $order->table?->code ? 'Meja '.$order->table->code : ($order->order_type?->label() ?: '-') }}</span>
-    </div>
-    <div class="row">
-        <span class="label">Waktu Pesan</span>
-        <span class="value">{{ $order->created_at?->translatedFormat('d M Y H:i') }}</span>
-    </div>
-    <div class="row">
-        <span class="label">Status</span>
-        <span class="value {{ $statusClass }}">{{ $statusLabel }}</span>
-    </div>
+    <table class="row"><tr><td class="label">Nama</td><td class="value">{{ $order->customer?->name ?: ($order->user?->name ?: '-') }}</td></tr></table>
+    <table class="row"><tr><td class="label">Meja</td><td class="value">{{ $order->table?->code ? 'Meja '.$order->table->code : ($order->order_type?->label() ?: '-') }}</td></tr></table>
+    <table class="row"><tr><td class="label">Waktu Pesan</td><td class="value">{{ $order->created_at?->translatedFormat('d M Y H:i') }}</td></tr></table>
+    <table class="row"><tr><td class="label">Status</td><td class="value {{ $statusClass }}">{{ $statusLabel }}</td></tr></table>
 
     <div class="items">
         @foreach ($order->items as $item)
-            <div class="item">
-                <span class="name">{{ qty($item->quantity) }}× {{ $item->name }}</span>
-                <span class="price">{{ $fmt($item->total) }}</span>
+            <table class="item">
+                <tr>
+                    <td class="name">{{ qty($item->quantity) }}× {{ $item->name }}</td>
+                    <td class="price">{{ $fmt($item->total) }}</td>
+                </tr>
                 @if ($item->notes)
-                    <div class="note">{{ $item->notes }}</div>
+                    <tr><td class="note" colspan="2">{{ $item->notes }}</td></tr>
                 @endif
-            </div>
+            </table>
         @endforeach
     </div>
 
     <div class="totals">
-        <div class="row">
-            <span class="label">Subtotal ({{ $itemCount }} Item)</span>
-            <span class="value">{{ $fmt($order->subtotal) }}</span>
-        </div>
+        <table class="row"><tr><td class="label">Subtotal ({{ $itemCount }} Item)</td><td class="value">{{ $fmt($order->subtotal) }}</td></tr></table>
         @if ((float) $order->discount_amount > 0)
-            <div class="row">
-                <span class="label">Diskon</span>
-                <span class="value">-{{ $fmt($order->discount_amount) }}</span>
-            </div>
+            <table class="row"><tr><td class="label">Diskon</td><td class="value">-{{ $fmt($order->discount_amount) }}</td></tr></table>
         @endif
         @if ((float) $order->tax_amount > 0)
-            <div class="row">
-                <span class="label">Charge</span>
-                <span class="value">{{ $fmt($order->tax_amount) }}</span>
-            </div>
+            <table class="row"><tr><td class="label">Charge</td><td class="value">{{ $fmt($order->tax_amount) }}</td></tr></table>
         @endif
         <hr class="divider">
-        <div class="row total-row">
-            <span class="label">Total</span>
-            <span class="value">{{ $fmt($order->grand_total) }}</span>
-        </div>
+        <table class="row total-row"><tr><td class="label">Total</td><td class="value">{{ $fmt($order->grand_total) }}</td></tr></table>
     </div>
 
     <div class="footer">{{ setting('receipt_footer', 'Terima kasih') }}</div>

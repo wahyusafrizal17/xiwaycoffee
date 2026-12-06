@@ -13,6 +13,12 @@
             <div class="flex items-center justify-between gap-3 border-b border-[#f0ece7] px-3 py-2 text-xs" x-show="!online" x-cloak>
                 <span class="font-medium text-[#d97706]">Mode offline — order akan dikirim saat koneksi kembali.</span>
             </div>
+            <button type="button" class="pos-web-alert" x-show="webOrders.length" x-cloak @click="webOpen = true">
+                <span class="pos-web-alert-dot" aria-hidden="true"></span>
+                <span class="font-semibold">Pesanan web baru</span>
+                <span class="text-white/75" x-text="webOrders.length + ' menunggu konfirmasi'"></span>
+                <span class="ml-auto rounded-full bg-white px-3 py-1 text-xs font-bold text-brand">Lihat</span>
+            </button>
             <div class="flex flex-col gap-3 border-b border-[#efe9e2] bg-white px-4 py-3 sm:flex-row sm:items-center">
                 <div class="flex min-w-0 flex-1 gap-1.5 overflow-x-auto pb-0.5 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
                     <button type="button" class="pos-chip" :class="!category ? 'pos-chip-active' : 'pos-chip-idle'" @click="category = null">Semua</button>
@@ -444,6 +450,52 @@
             </div>
         </div>
     </div>
+    <div class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4" x-show="webOpen" x-cloak x-transition.opacity.duration.150ms @click.self="!webBusy && (webOpen = false)">
+        <div class="card relative flex max-h-[88vh] w-full max-w-xl flex-col p-6">
+            <div class="flex items-start justify-between gap-3">
+                <div>
+                    <h3 class="text-lg font-semibold">Pesanan web</h3>
+                    <p class="mt-1 text-sm text-muted">Pesanan dari scan QR. Konfirmasi agar dikirim ke bar/dapur, lalu antar ke meja. Pembayaran tetap di kasir.</p>
+                </div>
+                <span class="rounded-full bg-brand-soft px-2.5 py-1 text-xs font-semibold text-brand" x-text="webOrders.length"></span>
+            </div>
+            <div class="mt-4 min-h-0 flex-1 space-y-3 overflow-y-auto">
+                <template x-for="web in webOrders" :key="web.id">
+                    <article class="rounded-xl border border-line p-4">
+                        <div class="flex items-start justify-between gap-3">
+                            <div class="min-w-0">
+                                <p class="text-sm font-semibold text-heading" x-text="web.customer || web.order_number"></p>
+                                <p class="mt-0.5 text-xs text-muted" x-text="[web.table ? `Meja ${web.table}` : 'Ambil di kasir', web.order_number, web.held_label].filter(Boolean).join(' · ')"></p>
+                                <p class="mt-0.5 text-xs text-muted" x-show="web.phone" x-text="'HP ' + web.phone"></p>
+                            </div>
+                            <span class="shrink-0 text-sm font-bold text-heading" x-text="formatMoney(web.grand_total)"></span>
+                        </div>
+                        <ul class="mt-3 space-y-1 border-t border-dashed border-line pt-3 text-sm">
+                            <template x-for="(item, i) in web.items" :key="i">
+                                <li>
+                                    <div class="flex justify-between gap-3">
+                                        <span class="text-heading"><b x-text="Number(item.quantity).toLocaleString('id-ID') + '×'"></b> <span x-text="item.name"></span></span>
+                                        <span class="text-muted" x-text="formatMoney(item.total)"></span>
+                                    </div>
+                                    <p class="text-xs text-muted" x-show="item.notes" x-text="'Catatan: ' + item.notes"></p>
+                                </li>
+                            </template>
+                        </ul>
+                        <p class="mt-2 rounded-lg bg-[#faf6f0] px-3 py-2 text-xs text-heading" x-show="web.note" x-text="'Catatan pelanggan: ' + web.note"></p>
+                        <div class="mt-3 grid grid-cols-[auto_auto_1fr] gap-2">
+                            <button type="button" class="btn-ghost !h-10 !px-3 text-[#b42318]" @click="rejectWeb(web)" :disabled="webBusy">Tolak</button>
+                            <button type="button" class="btn-ghost !h-10 !px-3" @click="webOpen = false; recall(web.id)" :disabled="webBusy || busy">Buka</button>
+                            <button type="button" class="btn-primary !h-10" @click="confirmWeb(web)" :disabled="webBusy">Konfirmasi &amp; proses</button>
+                        </div>
+                    </article>
+                </template>
+                <p class="py-8 text-center text-sm text-muted" x-show="!webOrders.length">Tidak ada pesanan web yang menunggu.</p>
+            </div>
+            <div class="mt-4 flex justify-end">
+                <button class="btn-ghost" @click="webOpen = false" :disabled="webBusy">Tutup</button>
+            </div>
+        </div>
+    </div>
 </div>
 @endsection
 
@@ -469,6 +521,7 @@ function posApp() {
         optionSelected: [],
         optionQty: 1,
         optionNotice: '',
+        webOrders: [], webOpen: false, webBusy: false, webSeen: null,
         invoiceOpen: false, invoiceOrder: null, invoicePhone: '', invoiceBusy: false, invoiceNotice: '',
         paymentMethods: [
             { id: 'cash', label: 'Tunai', hint: 'Hitung kembalian' },
@@ -487,6 +540,82 @@ function posApp() {
             window.addEventListener('offline', () => { this.online = false; });
             this.restoreDraft();
             this.loadHeld();
+            this.pollWeb();
+            setInterval(() => this.pollWeb(), 10000);
+        },
+        async pollWeb() {
+            if (!this.online || document.hidden && this.webSeen !== null) return;
+            try {
+                const list = await this.request('{{ route('pos.web-orders', absolute: false) }}', { headers: await this.csrf() });
+                const ids = list.map((web) => web.id);
+                const fresh = this.webSeen === null ? [] : list.filter((web) => !this.webSeen.includes(web.id));
+                this.webSeen = [...new Set([...(this.webSeen || []), ...ids])];
+                this.webOrders = list;
+                if (fresh.length) this.announceWeb(fresh);
+            } catch (e) {}
+        },
+        announceWeb(fresh) {
+            this.beep();
+            const first = fresh[0];
+            const where = first.table ? `Meja ${first.table}` : 'Ambil di kasir';
+            const text = fresh.length > 1 ? `${fresh.length} pesanan baru dari web.` : `${first.customer || first.order_number} · ${where} · ${this.formatMoney(first.grand_total)}`;
+            if (window.Swal) {
+                Swal.fire({ toast: true, position: 'top-end', icon: 'info', title: 'Pesanan web baru', text, showConfirmButton: true, confirmButtonText: 'Lihat', confirmButtonColor: '#1a2f5a', timer: 15000, timerProgressBar: true })
+                    .then((result) => { if (result.isConfirmed) this.webOpen = true; });
+            }
+            if ('Notification' in window && Notification.permission === 'granted' && document.hidden) {
+                new Notification('Pesanan web baru', { body: text });
+            }
+        },
+        beep() {
+            try {
+                const ctx = this._audio || (this._audio = new (window.AudioContext || window.webkitAudioContext)());
+                [0, 0.22, 0.44].forEach((at, i) => {
+                    const osc = ctx.createOscillator();
+                    const gain = ctx.createGain();
+                    osc.frequency.value = i === 2 ? 1320 : 880;
+                    gain.gain.setValueAtTime(0.0001, ctx.currentTime + at);
+                    gain.gain.exponentialRampToValueAtTime(0.35, ctx.currentTime + at + 0.02);
+                    gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + at + 0.18);
+                    osc.connect(gain).connect(ctx.destination);
+                    osc.start(ctx.currentTime + at);
+                    osc.stop(ctx.currentTime + at + 0.2);
+                });
+            } catch (e) {}
+        },
+        async confirmWeb(web) {
+            this.webBusy = true;
+            try {
+                await this.request(`/pos/${web.id}/confirm-web`, { method: 'POST', headers: await this.csrf() });
+                this.webOrders = this.webOrders.filter((item) => item.id !== web.id);
+                this.notice = `Pesanan ${web.customer || web.order_number} dikonfirmasi & dikirim ke bar/dapur. Bayar di kasir lewat daftar Hold.`;
+                if (!this.webOrders.length) this.webOpen = false;
+                await this.loadHeld();
+            } catch (e) {
+                this.notice = e.message || 'Gagal konfirmasi pesanan web.';
+            } finally {
+                this.webBusy = false;
+            }
+        },
+        async rejectWeb(web) {
+            let reason = '';
+            if (window.Swal) {
+                const result = await Swal.fire({ title: 'Tolak pesanan?', text: `${web.customer || web.order_number} akan dibatalkan.`, input: 'text', inputPlaceholder: 'Alasan (opsional), mis. menu habis', showCancelButton: true, confirmButtonText: 'Tolak', cancelButtonText: 'Batal', confirmButtonColor: '#b42318' });
+                if (!result.isConfirmed) return;
+                reason = result.value || '';
+            } else if (!confirm('Tolak pesanan ini?')) {
+                return;
+            }
+            this.webBusy = true;
+            try {
+                await this.request(`/pos/${web.id}/reject-web`, { method: 'POST', headers: await this.csrf(), body: JSON.stringify({ reason }) });
+                this.webOrders = this.webOrders.filter((item) => item.id !== web.id);
+                await this.loadHeld();
+            } catch (e) {
+                this.notice = e.message || 'Gagal menolak pesanan.';
+            } finally {
+                this.webBusy = false;
+            }
         },
         visibleHeld() {
             return (this.heldOrders || []).filter((held) => held.id !== this.order?.id);
@@ -497,6 +626,7 @@ function posApp() {
         heldMeta(held) {
             const status = held.status === 'draft' ? 'Draft' : 'Hold';
             const parts = [
+                held.awaiting ? 'Web · Menunggu konfirmasi' : (held.web ? 'Web' : null),
                 status,
                 held.order_type_label || held.order_type,
                 held.table ? `Meja ${held.table}` : null,
@@ -924,7 +1054,7 @@ function posApp() {
                             await window.RasaQz.printTickets(data);
                         }
                         this.invoiceOrder = data.order;
-                        this.invoicePhone = data.order.customer?.phone || '';
+                        this.invoicePhone = data.order.customer?.phone || data.order.contact_phone || '';
                         this.invoiceNotice = data.kitchen_whatsapp_sent ? 'Pesanan dapur sudah dikirim via WhatsApp.' : '';
                         this.invoiceOpen = true;
                         this.order = null;

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\OrderChannel;
 use App\Enums\OrderStatus;
 use App\Enums\TableStatus;
 use App\Models\Bundle;
@@ -206,6 +207,60 @@ class PosController extends Controller
                 ->map(fn (Order $order) => $this->heldOrderPayload($order))
                 ->values()
         );
+    }
+
+    /**
+     * Pesanan web yang menunggu konfirmasi kasir (dipoll halaman POS untuk notifikasi).
+     */
+    public function webOrders(): JsonResponse
+    {
+        abort_unless(auth()->user()?->hasPermission('pos.access'), 403);
+
+        return response()->json(
+            Order::query()
+                ->where('outlet_id', current_outlet_id())
+                ->where('channel', OrderChannel::Web->value)
+                ->whereNull('confirmed_at')
+                ->whereIn('status', [OrderStatus::Held->value, OrderStatus::Draft->value])
+                ->with(['table', 'items'])
+                ->oldest('id')
+                ->get()
+                ->map(fn (Order $order) => [
+                    ...$this->heldOrderPayload($order),
+                    'phone' => $order->contact_phone,
+                    'note' => $order->customer_note,
+                    'items' => $order->items->map(fn ($item) => [
+                        'name' => $item->name,
+                        'quantity' => (float) $item->quantity,
+                        'notes' => $item->notes,
+                        'total' => (float) $item->total,
+                    ])->values(),
+                ])
+                ->values()
+        );
+    }
+
+    public function confirmWeb(Order $order, OrderService $orders, PrinterRoutingService $printers, WaCloudService $wa): JsonResponse
+    {
+        abort_unless(auth()->user()?->hasPermission('pos.access'), 403);
+        abort_unless((int) $order->outlet_id === (int) current_outlet_id(), 403);
+
+        $confirmed = $orders->confirmWebOrder($order);
+        $this->notifyKitchenWhatsApp($confirmed, $printers, $wa);
+
+        return response()->json($this->heldOrderPayload($confirmed));
+    }
+
+    public function rejectWeb(Request $request, Order $order, OrderService $orders): JsonResponse
+    {
+        abort_unless(auth()->user()?->hasPermission('pos.access'), 403);
+        abort_unless((int) $order->outlet_id === (int) current_outlet_id(), 403);
+        abort_unless($order->awaitingConfirmation(), 422);
+
+        $data = $request->validate(['reason' => ['nullable', 'string', 'max:160']]);
+        $orders->cancel($order, 'Pesanan web ditolak kasir'.(filled($data['reason'] ?? null) ? ': '.$data['reason'] : ''));
+
+        return response()->json(['ok' => true]);
     }
 
     public function hold(Request $request, Order $order, OrderService $orders, PrinterRoutingService $printers, WaCloudService $wa): JsonResponse
@@ -440,6 +495,8 @@ class PosController extends Controller
             'held_at' => $order->held_at?->toIso8601String(),
             'held_label' => ($order->held_at ?? $order->created_at)?->copy()->timezone('Asia/Jakarta')->locale('id')->translatedFormat('d M Y, H.i'),
             'status' => $order->status?->value,
+            'web' => $order->channel === OrderChannel::Web,
+            'awaiting' => $order->awaitingConfirmation(),
         ];
     }
 

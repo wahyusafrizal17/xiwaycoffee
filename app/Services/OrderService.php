@@ -385,6 +385,10 @@ class OrderService
 
     protected function sendToStations(Order $order): void
     {
+        // Masuk dapur/bar = pesanan web dianggap sudah dikonfirmasi kasir.
+        if ($order->channel === OrderChannel::Web && $order->confirmed_at === null) {
+            $order->forceFill(['confirmed_at' => now()])->save();
+        }
         $order->items()->whereNull('sent_at')->update(['sent_at' => now()]);
 
         $orderId = $order->id;
@@ -394,6 +398,21 @@ class OrderService
                 app(PrinterRoutingService::class)->dispatchNetworkTickets($fresh);
             }
         })->afterResponse();
+    }
+
+    /**
+     * Kasir mengonfirmasi pesanan web: tetap di hold (dibayar nanti), item dikirim ke dapur/bar.
+     */
+    public function confirmWebOrder(Order $order): Order
+    {
+        if (! $order->awaitingConfirmation()) {
+            throw ValidationException::withMessages(['order' => 'Pesanan ini sudah dikonfirmasi atau ditutup.']);
+        }
+
+        $this->recordHistory($order, $order->status?->value, $order->status?->value, 'Pesanan web dikonfirmasi kasir');
+        $this->sendToStations($order);
+
+        return $order->fresh(['items', 'histories', 'payments', 'table']);
     }
 
     public function submit(Order $order, array $data = []): Order
@@ -406,7 +425,10 @@ class OrderService
 
         if (! empty($data['order_type'])) {
             $order->order_type = $data['order_type'];
-            $order->channel = $this->channelFromType($data['order_type']);
+            // Pesanan web tetap tercatat sebagai web walau tipe order diubah kasir.
+            if ($order->channel !== OrderChannel::Web) {
+                $order->channel = $this->channelFromType($data['order_type']);
+            }
         }
 
         if (! empty($data['table_id'])) {

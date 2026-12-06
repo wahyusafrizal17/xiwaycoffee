@@ -18,6 +18,7 @@ class SettingController extends Controller
         'bep_buffer_percent',
         'drink_daily_target',
         'ops_cups_per_day',
+        'self_order_enabled',
     ];
 
     protected array $defaults = [
@@ -26,6 +27,7 @@ class SettingController extends Controller
         'bep_buffer_percent' => 20,
         'drink_daily_target' => '',
         'ops_cups_per_day' => \App\Services\HppService::CUPS_PER_DAY_DEFAULT,
+        'self_order_enabled' => '1',
     ];
 
     public function index(WaCloudService $wa): View
@@ -57,7 +59,12 @@ class SettingController extends Controller
             'bep_buffer_percent' => ['nullable', 'numeric', 'min:0', 'max:200'],
             'drink_daily_target' => ['nullable', 'integer', 'min:1', 'max:1000'],
             'ops_cups_per_day' => ['nullable', 'integer', 'min:1', 'max:1000'],
+            'self_order_enabled' => ['nullable', 'boolean'],
         ]);
+
+        if ($request->has('self_order_form')) {
+            $data['self_order_enabled'] = $request->boolean('self_order_enabled') ? '1' : '0';
+        }
 
         if ($request->has('kitchen_whatsapp')) {
             $phones = collect($data['kitchen_whatsapp'])->filter()->map(fn ($phone) => $wa->normalizePhone($phone));

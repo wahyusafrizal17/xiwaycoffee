@@ -7,6 +7,7 @@ enum OrderChannel: string
     case Pos = 'pos';
     case Online = 'online';
     case Pickup = 'pickup';
+    case Web = 'web';
 
     public function label(): string
     {
@@ -14,6 +15,7 @@ enum OrderChannel: string
             self::Pos => 'POS',
             self::Online => 'Online',
             self::Pickup => 'Pickup',
+            self::Web => 'Pesan via Web',
         };
     }
 }

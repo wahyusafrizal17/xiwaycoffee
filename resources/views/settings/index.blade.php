@@ -67,6 +67,16 @@
                 </div>
             </section>
 
+            <section>
+                <h6 class="text-sm font-semibold text-heading">Pesan dari meja (QR)</h6>
+                <p class="mb-4 mt-1 text-[13px] text-muted">Pelanggan scan QR di meja, pesanan masuk ke POS dan menunggu konfirmasi kasir. <a href="{{ route('tables.qr') }}" class="font-medium text-brand">Cetak QR meja</a></p>
+                <input type="hidden" name="self_order_form" value="1">
+                <label class="inline-flex items-center gap-3 text-sm text-heading">
+                    <input type="checkbox" name="self_order_enabled" value="1" class="h-4 w-4 rounded border-line" @checked((string) $settings['self_order_enabled'] === '1')>
+                    Terima pesanan lewat web
+                </label>
+            </section>
+
             <section x-data="{ phones: @js(array_values($kitchenPhones)) }">
                 <h6 class="text-sm font-semibold text-heading">WhatsApp dapur</h6>
                 <p class="mb-4 mt-1 text-[13px] text-muted">Pesanan dapur dikirim ke semua nomor ini.</p>

@@ -8,7 +8,7 @@ use Illuminate\Support\Collection;
 class SiteMenuCatalog
 {
     /**
-     * @return Collection<string, Collection<int, object{name: string, price: float, description: ?string, star: bool}>>
+     * @return Collection<string, Collection<int, object{name: string, price: float, description: ?string, star: bool, image: ?string}>>
      */
     public static function groups(): Collection
     {
@@ -27,8 +27,11 @@ class SiteMenuCatalog
             ->map(fn (Collection $items) => $items->map(fn (Product $product) => (object) [
                 'name' => $product->name,
                 'price' => (float) $product->price,
-                'description' => public_menu_description($product->description),
+                // Deskripsi yang cuma mengulang nama menu tidak ditampilkan.
+                'description' => ($description = public_menu_description($product->description))
+                    && mb_strtolower(trim($description)) !== mb_strtolower(trim($product->name)) ? $description : null,
                 'star' => (bool) $product->is_recommended,
+                'image' => $product->image ? $product->imageUrl() : null,
             ]));
     }
 }

@@ -14,7 +14,7 @@
     <div class="flex h-screen flex-col">
         <header class="relative z-40 flex h-14 shrink-0 items-center justify-between gap-3 overflow-visible border-b border-[#ebe7e2] bg-white/90 px-4 backdrop-blur">
             <div class="flex shrink-0 items-center gap-3">
-                <img src="{{ asset('images/logo/logo.png') }}" alt="Xiway Pos" class="h-12 w-auto max-w-[140px] object-contain">
+                <img src="{{ asset('images/logo/xiway-wordmark.png') }}" alt="Xiway Pos" class="h-10 w-auto max-w-[140px] object-contain">
             </div>
             <div class="flex min-w-0 flex-1 items-center justify-end gap-1.5 sm:gap-2">
                 @if (auth()->user()->canSwitchOutlet())

@@ -46,6 +46,7 @@
                 <p class="mt-1 text-sm text-muted">Geser kartu untuk mengubah layout. Status terbarui otomatis.</p>
             </div>
             <div class="flex flex-wrap gap-2">
+                <a href="{{ route('tables.qr') }}" class="btn-ghost !py-2">QR pesan</a>
                 <button type="button" class="btn-ghost !py-2" @click="reserveOpen = true">Reservasi</button>
                 <button type="button" class="btn-ghost !py-2" @click="transferOpen = true">Transfer</button>
                 <button type="button" class="btn-ghost !py-2" @click="mergeOpen = true">Merge</button>

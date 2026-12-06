@@ -34,6 +34,7 @@ use App\Http\Controllers\ProfitShareController;
 use App\Http\Controllers\ReportController;
 use App\Http\Controllers\SettingController;
 use App\Http\Controllers\Site\HomeController;
+use App\Http\Controllers\Site\SelfOrderController;
 use App\Http\Controllers\Site\MenuController;
 use App\Http\Controllers\StockOpnameController;
 use App\Http\Controllers\StockTransferController;
@@ -43,6 +44,10 @@ use App\Http\Controllers\WasteController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', HomeController::class)->name('home');
+// Pesan lewat web (scan QR meja): masuk POS sebagai hold, menunggu konfirmasi kasir.
+Route::get('/pesan', [SelfOrderController::class, 'show'])->name('self-order.show');
+Route::post('/pesan', [SelfOrderController::class, 'store'])->middleware('throttle:8,1')->name('self-order.store');
+Route::get('/pesan/status/{order}', [SelfOrderController::class, 'status'])->middleware('signed')->name('self-order.status');
 Route::get('/menu', MenuController::class)->name('site.menu');
 Route::get('/display', MenuDisplayController::class)->name('menu.display');
 Route::get('/display/focus', [MenuDisplayController::class, 'focus'])->name('menu.display.focus');
@@ -102,6 +107,9 @@ Route::middleware(['auth', 'active', 'outlet'])->group(function () {
         Route::get('/', [PosController::class, 'index'])->name('index');
         Route::post('/display-focus', [MenuDisplayController::class, 'setFocus'])->name('display.focus');
         Route::get('/held', [PosController::class, 'held'])->name('held');
+        Route::get('/web-orders', [PosController::class, 'webOrders'])->name('web-orders');
+        Route::post('/{order}/confirm-web', [PosController::class, 'confirmWeb'])->name('web-orders.confirm');
+        Route::post('/{order}/reject-web', [PosController::class, 'rejectWeb'])->name('web-orders.reject');
         Route::post('/draft', [PosController::class, 'draft'])->name('draft');
         Route::post('/{order}/items', [PosController::class, 'addItem'])->name('items.store');
         Route::put('/{order}/items/{item}', [PosController::class, 'updateItem'])->name('items.update');
@@ -134,6 +142,10 @@ Route::middleware(['auth', 'active', 'outlet'])->group(function () {
     Route::post('/orders/{order}/status', [OrderController::class, 'status'])->name('orders.status');
 
     Route::get('/tables', [TableController::class, 'index'])->name('tables.index');
+    Route::get('/tables/qr', [TableController::class, 'qr'])->name('tables.qr');
+    Route::post('/tables/qr/tables', [TableController::class, 'qrAdd'])->name('tables.qr.add');
+    Route::put('/tables/qr/tables/{table}', [TableController::class, 'qrUpdate'])->name('tables.qr.update');
+    Route::delete('/tables/qr/tables/{table}', [TableController::class, 'qrDestroy'])->name('tables.qr.destroy');
     Route::get('/tables/live', [TableController::class, 'live'])->name('tables.live');
     Route::post('/tables', [TableController::class, 'store'])->name('tables.store');
     Route::get('/tables/{table}', [TableController::class, 'show'])->name('tables.show');

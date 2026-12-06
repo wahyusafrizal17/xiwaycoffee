@@ -4,7 +4,10 @@ namespace App\Http\Controllers;
 
 use App\Models\Customer;
 use App\Models\DiningTable;
+use App\Services\SelfOrderService;
 use App\Services\TableService;
+use chillerlan\QRCode\QRCode;
+use chillerlan\QRCode\QROptions;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -12,6 +15,150 @@ use Illuminate\View\View;
 
 class TableController extends Controller
 {
+    /**
+     * Kartu QR "Pesan dari meja" + kelola daftar meja yang dicetak.
+     */
+    public function qr(Request $request, SelfOrderService $selfOrders): View
+    {
+        abort_unless($request->user()->hasPermission('tables.view'), 403);
+
+        $options = new QROptions([
+            'outputBase64' => true,
+            'eccLevel' => \chillerlan\QRCode\Common\EccLevel::M,
+            'scale' => 8,
+            'addQuietzone' => true,
+        ]);
+        // Objek QRCode baru per render: di v6 render() menumpuk segmen data.
+        $qr = fn (string $url) => (new QRCode($options))->render($url);
+
+        $all = DiningTable::query()
+            ->where('outlet_id', current_outlet_id())
+            ->orderByRaw('LENGTH(code), code')
+            ->get();
+
+        $tables = $all->where('is_active', true)->values()->map(fn (DiningTable $table) => [
+            'id' => $table->id,
+            'code' => $table->code,
+            'name' => $table->name,
+            'qr' => $qr($selfOrders->link($table)),
+        ]);
+
+        $generalUrl = $selfOrders->link();
+
+        return view('tables.qr', [
+            'tables' => $tables,
+            'allTables' => $all,
+            'general' => ['url' => $generalUrl, 'qr' => $qr($generalUrl)],
+            'enabled' => $selfOrders->enabled(current_outlet_id()),
+            'canManage' => $request->user()->hasPermission('tables.manage'),
+        ]);
+    }
+
+    /**
+     * Tambah satu meja (kode) atau banyak sekaligus (awalan + nomor dari–sampai).
+     */
+    public function qrAdd(Request $request): RedirectResponse
+    {
+        abort_unless($request->user()->hasPermission('tables.manage'), 403);
+
+        $data = $request->validate([
+            'mode' => ['required', 'in:single,range'],
+            'code' => ['required_if:mode,single', 'nullable', 'string', 'max:20'],
+            'name' => ['nullable', 'string', 'max:50'],
+            'prefix' => ['nullable', 'string', 'max:10'],
+            'from' => ['required_if:mode,range', 'nullable', 'integer', 'min:0', 'max:999'],
+            'to' => ['required_if:mode,range', 'nullable', 'integer', 'min:0', 'max:999', 'gte:from'],
+            'pad' => ['nullable', 'boolean'],
+            'capacity' => ['nullable', 'integer', 'min:1', 'max:50'],
+        ], [
+            'code.required_if' => 'Kode meja wajib diisi.',
+            'to.gte' => 'Nomor akhir harus ≥ nomor awal.',
+        ]);
+
+        if ($data['mode'] === 'range' && $data['to'] - $data['from'] >= 100) {
+            return back()->withErrors(['to' => 'Maksimal 100 meja sekali tambah.'])->withInput();
+        }
+
+        $rows = $data['mode'] === 'single'
+            ? [['code' => trim($data['code']), 'name' => trim($data['name'] ?? '') ?: 'Meja '.trim($data['code'])]]
+            : collect(range($data['from'], $data['to']))->map(function ($n) use ($data) {
+                $code = trim($data['prefix'] ?? '').(($data['pad'] ?? false) ? str_pad((string) $n, 2, '0', STR_PAD_LEFT) : $n);
+
+                return ['code' => $code, 'name' => 'Meja '.$code];
+            })->all();
+
+        $added = 0;
+        $skipped = [];
+        foreach ($rows as $row) {
+            $existing = DiningTable::withTrashed()->where('outlet_id', current_outlet_id())->where('code', $row['code'])->first();
+            if ($existing && ! $existing->trashed()) {
+                if (! $existing->is_active) {
+                    $existing->update(['is_active' => true]);
+                    $added++;
+                } else {
+                    $skipped[] = $row['code'];
+                }
+
+                continue;
+            }
+            if ($existing) {
+                $existing->restore();
+                $existing->update(['name' => $row['name'], 'is_active' => true]);
+            } else {
+                DiningTable::query()->create([
+                    'outlet_id' => current_outlet_id(),
+                    'code' => $row['code'],
+                    'name' => $row['name'],
+                    'capacity' => $data['capacity'] ?? 4,
+                    'is_active' => true,
+                ]);
+            }
+            $added++;
+        }
+
+        $message = $added ? "{$added} meja ditambahkan." : 'Tidak ada meja baru.';
+        if ($skipped) {
+            $message .= ' Sudah ada: '.implode(', ', array_slice($skipped, 0, 10)).(count($skipped) > 10 ? ', …' : '').'.';
+        }
+
+        return back()->with('success', $message);
+    }
+
+    public function qrUpdate(Request $request, DiningTable $table): RedirectResponse
+    {
+        abort_unless($request->user()->hasPermission('tables.manage'), 403);
+        abort_unless((int) $table->outlet_id === (int) current_outlet_id(), 403);
+
+        if ($request->has('toggle')) {
+            $table->update(['is_active' => ! $table->is_active]);
+
+            return back()->with('success', "Meja {$table->code} ".($table->is_active ? 'diaktifkan.' : 'dinonaktifkan.'));
+        }
+
+        $data = $request->validate([
+            'code' => ['required', 'string', 'max:20', \Illuminate\Validation\Rule::unique('tables', 'code')->where('outlet_id', $table->outlet_id)->ignore($table->id)],
+            'name' => ['required', 'string', 'max:50'],
+        ], ['code.unique' => 'Kode meja sudah dipakai.']);
+
+        $table->update($data);
+
+        return back()->with('success', "Meja {$table->code} diperbarui.");
+    }
+
+    public function qrDestroy(Request $request, DiningTable $table): RedirectResponse
+    {
+        abort_unless($request->user()->hasPermission('tables.manage'), 403);
+        abort_unless((int) $table->outlet_id === (int) current_outlet_id(), 403);
+
+        if ($table->currentOrder()) {
+            return back()->withErrors(['table' => "Meja {$table->code} masih punya order berjalan. Nonaktifkan saja."]);
+        }
+
+        $table->delete();
+
+        return back()->with('success', "Meja {$table->code} dihapus.");
+    }
+
     public function index(Request $request): View
     {
         abort_unless($request->user()->hasPermission('tables.view'), 403);

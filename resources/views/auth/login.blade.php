@@ -2,7 +2,7 @@
 @section('title', 'Masuk')
 @section('content')
 <div class="login-form" x-data="{ showPassword: false }">
-    <img src="{{ asset('images/logo/logo.png') }}" alt="Xiway Pos" class="login-form-logo">
+    <img src="{{ asset('images/logo/xiway-wordmark.png') }}" alt="Xiway Coffee" class="login-form-logo">
 
     @if (session('status'))
         <div class="mb-4 rounded-xl bg-emerald-50 px-3 py-2 text-sm text-emerald-700">{{ session('status') }}</div>

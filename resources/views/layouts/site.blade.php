@@ -3,14 +3,16 @@
 <head>
     @php
         $site = $site ?? config('site');
-        $mapsUrl = 'https://www.google.com/maps/search/?api=1&query='.urlencode($site['maps_query']);
         $ogImage = url($site['og_image'] ?? '/images/menu/xiway-menu-board.jpg');
     @endphp
     <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#f6f1e9">
     <title>@yield('title', 'XIWAY COFFEE | Specialty Coffee & Cafe di Cimahi')</title>
     <meta name="description" content="@yield('meta_description', 'XIWAY COFFEE adalah coffee shop di Cimahi Utara yang menyajikan Specialty Arabika Gayo, coffee, non-coffee, food, dan ruang nyaman untuk WFH, meeting, dan nongkrong.')">
     <link rel="canonical" href="@yield('canonical', url('/'))">
+    <link rel="icon" type="image/png" href="{{ asset('images/logo/xiway-favicon.png') }}">
+    <link rel="apple-touch-icon" href="{{ asset('images/logo/xiway-icon.png') }}">
 
     <meta property="og:type" content="website">
     <meta property="og:site_name" content="XIWAY COFFEE">
@@ -27,17 +29,11 @@
 
     @stack('head')
     <link rel="preconnect" href="https://fonts.bunny.net">
-    <link href="https://fonts.bunny.net/css?family=cormorant-garamond:400,400i,500,600|source-sans-3:400,500,600,700&display=swap" rel="stylesheet">
+    <link href="https://fonts.bunny.net/css?family=fraunces:500,600,600i|inter:400,500,600,700&display=swap" rel="stylesheet">
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 </head>
 <body class="site-body">
     @yield('content')
-
-    <nav class="site-mobile-cta lg:hidden" aria-label="Quick actions">
-        <a href="#menu">Menu</a>
-        <a href="#lokasi">Maps</a>
-        <a href="#vip">VIP</a>
-    </nav>
     @stack('scripts')
 </body>
 </html>

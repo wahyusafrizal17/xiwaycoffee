@@ -17,7 +17,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
     'order_number', 'outlet_id', 'user_id', 'customer_id', 'table_id', 'discount_id',
     'channel', 'order_type', 'status', 'payment_status', 'subtotal', 'discount_amount',
     'tax_amount', 'tax_rate', 'service_charge', 'points_redeemed', 'points_value',
-    'grand_total', 'guest_count', 'notes', 'arrival_source', 'arrival_source_note', 'estimated_ready_at', 'held_at',
+    'grand_total', 'guest_count', 'notes', 'contact_phone', 'customer_note', 'confirmed_at', 'arrival_source', 'arrival_source_note', 'estimated_ready_at', 'held_at',
     'completed_at', 'cancelled_at', 'cancel_reason',
     'kitchen_printed_at', 'bar_printed_at',
 ])]
@@ -41,6 +41,7 @@ class Order extends Model
             'grand_total' => 'decimal:2',
             'estimated_ready_at' => 'datetime',
             'held_at' => 'datetime',
+            'confirmed_at' => 'datetime',
             'completed_at' => 'datetime',
             'cancelled_at' => 'datetime',
             'kitchen_printed_at' => 'datetime',
@@ -104,5 +105,13 @@ class Order extends Model
 
         return $items->isNotEmpty()
             && $items->every(fn ($item) => in_array($item->status, ['ready', 'served'], true));
+    }
+
+    /** Pesanan web yang belum dikonfirmasi kasir (belum dikirim ke dapur/bar). */
+    public function awaitingConfirmation(): bool
+    {
+        return $this->channel === OrderChannel::Web
+            && $this->confirmed_at === null
+            && in_array($this->status, [OrderStatus::Held, OrderStatus::Draft], true);
     }
 }
