@@ -542,6 +542,7 @@ function posApp() {
             this.loadHeld();
             this.pollWeb();
             setInterval(() => this.pollWeb(), 10000);
+            document.addEventListener('pointerdown', () => this.unlockSound(), { once: true });
         },
         async pollWeb() {
             if (!this.online || document.hidden && this.webSeen !== null) return;
@@ -568,6 +569,18 @@ function posApp() {
             }
         },
         beep() {
+            // Suara notifikasi pesanan web; fallback ke beep kalau file gagal diputar.
+            const sound = this._sound || (this._sound = new Audio(@js(asset('sounds/web-order.mp3'))));
+            sound.currentTime = 0;
+            sound.play().catch(() => this.fallbackBeep());
+        },
+        unlockSound() {
+            // Browser baru mengizinkan suara setelah ada klik di halaman.
+            const sound = this._sound || (this._sound = new Audio(@js(asset('sounds/web-order.mp3'))));
+            sound.muted = true;
+            sound.play().then(() => { sound.pause(); sound.currentTime = 0; sound.muted = false; }).catch(() => { sound.muted = false; });
+        },
+        fallbackBeep() {
             try {
                 const ctx = this._audio || (this._audio = new (window.AudioContext || window.webkitAudioContext)());
                 [0, 0.22, 0.44].forEach((at, i) => {
