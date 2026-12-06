@@ -576,23 +576,58 @@ function posApp() {
                 new Notification('Pesanan web baru', { body: text });
             }
         },
-        beep() {
-            // Suara notifikasi pesanan web; fallback ke beep kalau file gagal diputar.
+        soundGain: 3.2,
+        audioCtx() {
+            if (!this._audio) {
+                const Ctx = window.AudioContext || window.webkitAudioContext;
+                if (!Ctx) return null;
+                this._audio = new Ctx();
+            }
+            return this._audio;
+        },
+        async loadSoundBuffer() {
+            if (this._soundBuffer || !this.soundSrc) return this._soundBuffer;
+            const ctx = this.audioCtx();
+            if (!ctx) return null;
+            const bytes = Uint8Array.from(atob(this.soundSrc.split(',')[1]), (c) => c.charCodeAt(0));
+            this._soundBuffer = await ctx.decodeAudioData(bytes.buffer);
+            return this._soundBuffer;
+        },
+        async beep() {
+            // Suara notifikasi pesanan web, dikeraskan lewat Web Audio (gain + limiter supaya tidak pecah).
             if (!this.soundSrc) return this.fallbackBeep();
-            const sound = this._sound || (this._sound = new Audio(this.soundSrc));
-            sound.currentTime = 0;
-            sound.play().catch(() => this.fallbackBeep());
+            try {
+                const ctx = this.audioCtx();
+                if (ctx.state === 'suspended') await ctx.resume();
+                const buffer = await this.loadSoundBuffer();
+                const source = ctx.createBufferSource();
+                source.buffer = buffer;
+                const gain = ctx.createGain();
+                gain.gain.value = this.soundGain;
+                const limiter = ctx.createDynamicsCompressor();
+                limiter.threshold.value = -4;
+                limiter.knee.value = 0;
+                limiter.ratio.value = 20;
+                limiter.attack.value = 0.002;
+                limiter.release.value = 0.1;
+                source.connect(gain).connect(limiter).connect(ctx.destination);
+                source.start();
+            } catch (e) {
+                const sound = this._sound || (this._sound = new Audio(this.soundSrc));
+                sound.volume = 1;
+                sound.currentTime = 0;
+                sound.play().catch(() => this.fallbackBeep());
+            }
         },
         unlockSound() {
             // Browser baru mengizinkan suara setelah ada klik di halaman.
-            if (!this.soundSrc) return;
-            const sound = this._sound || (this._sound = new Audio(this.soundSrc));
-            sound.muted = true;
-            sound.play().then(() => { sound.pause(); sound.currentTime = 0; sound.muted = false; }).catch(() => { sound.muted = false; });
+            const ctx = this.audioCtx();
+            if (ctx?.state === 'suspended') ctx.resume();
+            this.loadSoundBuffer().catch(() => {});
         },
         fallbackBeep() {
             try {
-                const ctx = this._audio || (this._audio = new (window.AudioContext || window.webkitAudioContext)());
+                const ctx = this.audioCtx();
                 [0, 0.22, 0.44].forEach((at, i) => {
                     const osc = ctx.createOscillator();
                     const gain = ctx.createGain();
