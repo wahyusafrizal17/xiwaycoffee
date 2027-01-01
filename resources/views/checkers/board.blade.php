@@ -59,7 +59,7 @@
                                         {{ $order?->order_type?->label() }}
                                         · {{ $order?->customer?->name ?? 'Walk-in' }}
                                         @if ($order?->estimated_ready_at)
-                                            · ETA {{ $order->estimated_ready_at->format('H:i') }}
+                                            · ETA {{ wib($order->estimated_ready_at)?->format('H:i') }}
                                         @endif
                                     </p>
 

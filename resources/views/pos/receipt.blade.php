@@ -60,7 +60,7 @@
     </script>
     <h1>{{ $order->outlet?->name ?? config('app.name') }}</h1>
     <p class="center muted">{{ $order->order_number }}</p>
-    <p class="center muted">{{ $order->created_at->format('d/m/Y H:i') }}</p>
+    <p class="center muted">{{ wib($order->created_at)?->format('d/m/Y H:i') }}</p>
     <p class="center muted">{{ $order->order_type->label() }}@if($order->table) · {{ $order->table->code }}@endif</p>
     <p class="center muted">Kasir: {{ $order->user?->name }}</p>
     <hr>

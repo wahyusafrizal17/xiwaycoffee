@@ -22,7 +22,7 @@ class EscPosPrinter
         $out .= $this->line($order->outlet?->name ?: config('app.name'));
         $out .= $this->bold(false);
         $out .= $this->line($order->order_number);
-        $out .= $this->line($order->created_at?->format('d/m/Y H:i') ?? '');
+        $out .= $this->line(wib($order->created_at)?->format('d/m/Y H:i') ?? '');
         $type = $order->order_type?->label() ?? '';
         if ($order->table?->code) {
             $type .= ' · '.$order->table->code;
@@ -97,7 +97,7 @@ class EscPosPrinter
             .(is_file(public_path(self::LOGO)) ? '<div class="c"><img src="'.$this->e(asset(self::LOGO)).'" alt="" style="width:40mm;height:auto;margin:0 auto 4px;display:block"></div>' : '')
             .'<div class="c b">'.$this->e($order->outlet?->name ?: (string) config('app.name')).'</div>'
             .'<div class="c">'.$this->e($order->order_number).'</div>'
-            .'<div class="c">'.$this->e($order->created_at?->format('d/m/Y H:i') ?? '').'</div>'
+            .'<div class="c">'.$this->e(wib($order->created_at)?->format('d/m/Y H:i') ?? '').'</div>'
             .'<div class="c">'.$this->e($type).'</div>'
             .'<div class="c">Kasir: '.$this->e($order->user?->name ?? '-').'</div>'
             .'<hr class="hr">'

@@ -55,7 +55,7 @@ class AuditLog extends Model
             'auditable_label' => $this->auditableLabel(),
             'ip_address' => $this->ip_address ?? '—',
             'user_agent' => $this->user_agent ?? '—',
-            'created_at' => $this->created_at?->format('d/m/Y H:i') ?? '—',
+            'created_at' => wib($this->created_at)?->format('d/m/Y H:i') ?? '—',
             'old_json' => json_encode($this->old_values ?? [], JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE) ?: '{}',
             'new_json' => json_encode($this->new_values ?? [], JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE) ?: '{}',
         ];

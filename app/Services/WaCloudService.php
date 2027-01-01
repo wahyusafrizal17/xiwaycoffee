@@ -121,7 +121,7 @@ class WaCloudService
             '🧾 *'.$order->order_number.'*',
             '',
             '👤 Kasir: '.($order->user?->name ?? '-'),
-            '🕐 '.($order->created_at?->translatedFormat('d M Y H:i') ?? '-'),
+            '🕐 '.(wib($order->created_at)?->translatedFormat('d M Y H:i') ?? '-'),
             '',
         ];
 
@@ -192,7 +192,7 @@ class WaCloudService
             '*'.mb_strtoupper((string) ($order->outlet?->name ?: config('app.name'))).'*',
             '',
             '🧾 *'.$order->order_number.'*',
-            '🕐 '.($order->created_at?->format('d/m/Y H:i') ?? ''),
+            '🕐 '.(wib($order->created_at)?->format('d/m/Y H:i') ?? ''),
             '👤 Kasir: '.($order->user?->name ?? '-'),
             '',
             '━━━━━━━━━━━━━━━━━━',

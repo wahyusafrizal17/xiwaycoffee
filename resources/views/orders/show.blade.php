@@ -15,7 +15,7 @@
                 <div class="card-header">
                     <div>
                         <h5 class="card-header-title">Informasi order</h5>
-                        <p class="card-header-subtitle">{{ $order->outlet?->name }} · {{ $order->created_at?->format('d/m/Y H:i') }}</p>
+                        <p class="card-header-subtitle">{{ $order->outlet?->name }} · {{ wib($order->created_at)?->format('d/m/Y H:i') }}</p>
                     </div>
                     <div class="card-header-actions">
                         <x-status :value="$order->status->color()">{{ $order->status->label() }}</x-status>
@@ -46,7 +46,7 @@
                         </div>
                         <div>
                             <p class="stat-kicker mb-1.5">ETA</p>
-                            <div class="rounded-lg bg-[#f4f4f4] px-3.5 py-2.5 text-sm font-medium">{{ $order->estimated_ready_at?->format('H:i') ?? '—' }}</div>
+                            <div class="rounded-lg bg-[#f4f4f4] px-3.5 py-2.5 text-sm font-medium">{{ wib($order->estimated_ready_at)?->format('H:i') ?? '—' }}</div>
                         </div>
                         <div>
                             <p class="stat-kicker mb-1.5">Sumber kedatangan</p>
@@ -151,7 +151,7 @@
                             <div>
                                 <p class="font-semibold">{{ $payment->method?->label() ?? $payment->method }}</p>
                                 <p class="text-xs text-muted">
-                                    {{ $payment->created_at?->format('d/m/Y H:i') }}
+                                    {{ wib($payment->created_at)?->format('d/m/Y H:i') }}
                                     @if ($payment->reference) · Ref {{ $payment->reference }} @endif
                                 </p>
                             </div>

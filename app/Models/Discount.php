@@ -161,8 +161,10 @@ class Discount extends Model
             return false;
         }
 
-        $today = now()->toDateString();
-        $time = now()->format('H:i:s');
+        // Tanggal & jam diskon diisi dalam WIB, app berjalan di UTC.
+        $now = now('Asia/Jakarta');
+        $today = $now->toDateString();
+        $time = $now->format('H:i:s');
 
         if ($this->start_date && $today < $this->start_date->toDateString()) {
             return false;

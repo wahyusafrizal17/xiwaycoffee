@@ -204,8 +204,8 @@
                             <tr>
                                 <td>{{ $row->employee?->user?->name }}</td>
                                 <td>{{ $row->employee?->position }}</td>
-                                <td>{{ $row->clock_in_at?->format('H:i') ?? '—' }}</td>
-                                <td>{{ $row->clock_out_at?->format('H:i') ?? '—' }}</td>
+                                <td>{{ wib($row->clock_in_at)?->format('H:i') ?? '—' }}</td>
+                                <td>{{ wib($row->clock_out_at)?->format('H:i') ?? '—' }}</td>
                                 <td>{{ $row->is_late ? 'Telat' : 'Tepat waktu' }}</td>
                             </tr>
                         @empty

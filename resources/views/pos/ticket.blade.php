@@ -381,7 +381,7 @@
             <dl class="meta">
                 <div>
                     <dt>Tanggal</dt>
-                    <dd>{{ $order->created_at?->format('d M Y · H:i') }}</dd>
+                    <dd>{{ wib($order->created_at)?->format('d M Y · H:i') }}</dd>
                 </div>
                 <div>
                     <dt>Server</dt>
@@ -393,7 +393,7 @@
                 </div>
                 <div>
                     <dt>Estimasi</dt>
-                    <dd>{{ $order->estimated_ready_at?->format('H:i') ?? '—' }}</dd>
+                    <dd>{{ wib($order->estimated_ready_at)?->format('H:i') ?? '—' }}</dd>
                 </div>
             </dl>
 
@@ -453,7 +453,7 @@
                     Dikirim ke station untuk persiapan.
                 </div>
                 <div style="text-align:right">
-                    <strong>{{ now()->format('d M Y · H:i') }}</strong>
+                    <strong>{{ now('Asia/Jakarta')->format('d M Y · H:i') }}</strong>
                     {{ config('app.name') }}
                 </div>
             </footer>

@@ -21,7 +21,7 @@ class ProfileController extends Controller
             'stats' => [
                 'role' => $user->roles->pluck('label')->filter()->join(' · ') ?: 'Pengguna',
                 'outlets' => $user->outlets->count(),
-                'last_login' => $user->last_login_at?->format('d/m/Y H:i') ?? '—',
+                'last_login' => wib($user->last_login_at)?->format('d/m/Y H:i') ?? '—',
             ],
         ]);
     }

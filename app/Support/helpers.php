@@ -316,3 +316,11 @@ function wib_end(mixed $date): string
     return \Illuminate\Support\Carbon::parse($date instanceof \DateTimeInterface ? $date->format('Y-m-d') : (string) $date, 'Asia/Jakarta')
         ->addDay()->startOfDay()->utc()->toDateTimeString();
 }
+
+/**
+ * Timestamp (disimpan UTC) untuk ditampilkan dalam jam WIB. Null tetap null.
+ */
+function wib(?\DateTimeInterface $at): ?\Illuminate\Support\Carbon
+{
+    return $at ? \Illuminate\Support\Carbon::instance($at)->copy()->timezone('Asia/Jakarta') : null;
+}

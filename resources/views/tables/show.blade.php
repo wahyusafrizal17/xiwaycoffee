@@ -24,7 +24,7 @@
                     <div class="flex items-center justify-between">
                         <div>
                             <a href="{{ route('orders.show', $order) }}" class="font-medium hover:underline">{{ $order->order_number }}</a>
-                            <p class="text-xs text-slate-400">{{ $order->created_at?->format('d/m/Y H:i') }}</p>
+                            <p class="text-xs text-slate-400">{{ wib($order->created_at)?->format('d/m/Y H:i') }}</p>
                         </div>
                         <x-status :value="$order->status->color()">{{ $order->status->label() }}</x-status>
                     </div>
@@ -56,7 +56,7 @@
                         <div class="flex items-center justify-between rounded-2xl border border-line px-4 py-3 text-sm">
                             <div>
                                 <p class="font-medium">{{ $session->order?->order_number ?? 'Tanpa order' }}</p>
-                                <p class="text-xs text-slate-400">{{ $session->opened_at?->format('d/m/Y H:i') }} · {{ $session->guest_count }} tamu</p>
+                                <p class="text-xs text-slate-400">{{ wib($session->opened_at)?->format('d/m/Y H:i') }} · {{ $session->guest_count }} tamu</p>
                             </div>
                             <span class="text-xs text-slate-500">{{ $session->durationMinutes() }} menit</span>
                         </div>

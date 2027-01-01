@@ -192,7 +192,7 @@
                             <td>
                                 <a href="{{ route('orders.show', $order) }}" class="font-semibold hover:underline">{{ $order->order_number }}</a>
                             </td>
-                            <td class="text-muted">{{ $order->created_at?->format('d/m/Y H:i') }}</td>
+                            <td class="text-muted">{{ wib($order->created_at)?->format('d/m/Y H:i') }}</td>
                             <td>{{ $order->table?->code ?? '—' }}</td>
                             <td>
                                 <span class="badge-soft">{{ $order->order_type?->label() ?? '—' }}</span>

@@ -82,7 +82,7 @@ class InventoryMovement extends Model
             'reason' => $this->reason ?: '—',
             'user_name' => $this->user?->name ?? '—',
             'outlet_name' => $this->outlet?->name ?? '—',
-            'created_label' => $this->created_at?->format('d/m/Y H:i') ?? '—',
+            'created_label' => wib($this->created_at)?->format('d/m/Y H:i') ?? '—',
         ];
     }
 

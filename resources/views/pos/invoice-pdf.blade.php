@@ -94,7 +94,7 @@
 
     <table class="row"><tr><td class="label">Nama</td><td class="value">{{ $order->customer?->name ?: ($order->user?->name ?: '-') }}</td></tr></table>
     <table class="row"><tr><td class="label">Meja</td><td class="value">{{ $order->table?->code ? 'Meja '.$order->table->code : ($order->order_type?->label() ?: '-') }}</td></tr></table>
-    <table class="row"><tr><td class="label">Waktu Pesan</td><td class="value">{{ $order->created_at?->translatedFormat('d M Y H:i') }}</td></tr></table>
+    <table class="row"><tr><td class="label">Waktu Pesan</td><td class="value">{{ wib($order->created_at)?->translatedFormat('d M Y H:i') }}</td></tr></table>
     <table class="row"><tr><td class="label">Status</td><td class="value {{ $statusClass }}">{{ $statusLabel }}</td></tr></table>
 
     <div class="items">
