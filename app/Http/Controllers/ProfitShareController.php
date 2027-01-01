@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\BankAccountKind;
 use App\Enums\BankMovementType;
 use App\Enums\ExpenseCategory;
 use App\Enums\ExpensePaymentMethod;
@@ -82,7 +83,8 @@ class ProfitShareController extends Controller
             'expenses' => $query->orderByDesc('spent_on')->orderByDesc('id')->paginate(20)->withQueryString(),
             'categories' => ExpenseCategory::selectable(),
             'filterCategories' => ExpenseCategory::cases(),
-            'paymentMethods' => ExpensePaymentMethod::cases(),
+            'paymentMethods' => ExpensePaymentMethod::selectable(),
+            'filterPaymentMethods' => ExpensePaymentMethod::cases(),
             'total' => $filteredTotal,
             'byCategory' => $byCategory,
             'filters' => $filters,
@@ -112,13 +114,15 @@ class ProfitShareController extends Controller
             'spent_on' => ['required', 'date'],
             'category' => ['required', Rule::enum(ExpenseCategory::class)],
             'amount' => ['required', 'numeric', 'min:1'],
-            'payment_method' => ['nullable', Rule::enum(ExpensePaymentMethod::class)],
+            'payment_method' => ['required', Rule::in(array_map(fn ($m) => $m->value, ExpensePaymentMethod::selectable()))],
             'notes' => ['nullable', 'string', 'max:255'],
             'evidence' => ['required', 'file', 'mimes:jpg,jpeg,png,webp,pdf', 'max:5120'],
         ], [
             'evidence.required' => 'Bukti wajib diunggah.',
             'evidence.mimes' => 'Bukti harus berupa foto atau PDF.',
             'evidence.max' => 'Bukti maksimal 5 MB.',
+            'payment_method.required' => 'Metode pembayaran wajib dipilih.',
+            'payment_method.in' => 'Metode pembayaran harus Cash, Transfer, atau QRIS.',
         ]);
 
         $file = $request->file('evidence');
@@ -133,7 +137,6 @@ class ProfitShareController extends Controller
         $expense = OperatingExpense::query()->create([
             ...$data,
             'evidence' => 'evidence/bop/'.$name,
-            'payment_method' => $data['payment_method'] ?? null,
             'outlet_id' => current_outlet_id(),
             'user_id' => $request->user()->id,
         ]);
@@ -145,6 +148,8 @@ class ProfitShareController extends Controller
             $expense,
             $expense->notes ?: 'BOP '.$expense->category?->label(),
             $expense->spent_on?->toDateString(),
+            null,
+            BankAccountKind::forExpense($expense->payment_method),
         );
 
         return redirect()->route('reports.expenses')->with('success', 'BOP tercatat.');

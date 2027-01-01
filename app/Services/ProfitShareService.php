@@ -99,8 +99,8 @@ class ProfitShareService
         $orders = Order::query()
             ->where('payment_status', PaymentStatus::Paid->value)
             ->when(filled($filters['outlet_id'] ?? null), fn ($q) => $q->where('outlet_id', $filters['outlet_id']))
-            ->when(filled($filters['from'] ?? null), fn ($q) => $q->where('created_at', '>=', wib_start($filters['from'])))
-            ->when(filled($filters['to'] ?? null), fn ($q) => $q->where('created_at', '<', wib_end($filters['to'])));
+            ->when(filled($filters['from'] ?? null), fn ($q) => $q->where('paid_at', '>=', wib_start($filters['from'])))
+            ->when(filled($filters['to'] ?? null), fn ($q) => $q->where('paid_at', '<', wib_end($filters['to'])));
 
         $gross = (float) (clone $orders)->sum('grand_total');
         $serviceFee = (float) (clone $orders)->sum('tax_amount');
@@ -118,9 +118,9 @@ class ProfitShareService
             ->get();
 
         $bop = (float) $expenses->sum('amount');
-        // Satu definisi dengan dashboard: laba bersih = omzet − HPP − biaya operasional prorata.
-        // Catatan BOP hanya realisasi kas, jadi tidak dikurangkan lagi. Kalau rugi, jadi bagi rugi.
-        $from = $filters['from'] ?? null ?: (Order::query()->min('created_at') ? Carbon::parse(Order::query()->min('created_at'))->timezone('Asia/Jakarta')->toDateString() : now('Asia/Jakarta')->toDateString());
+        // Satu definisi dengan dashboard & laba rugi: laba bersih = omzet − HPP − BOP tercatat (kecuali Bahan Baku).
+        // Kalau rugi, jadi bagi rugi.
+        $from = $filters['from'] ?? null ?: (Order::query()->min('paid_at') ? Carbon::parse(Order::query()->min('paid_at'))->timezone('Asia/Jakarta')->toDateString() : now('Asia/Jakarta')->toDateString());
         $to = $filters['to'] ?? null ?: now('Asia/Jakarta')->toDateString();
         $profit = app(DashboardService::class)->periodProfit(filled($filters['outlet_id'] ?? null) ? (int) $filters['outlet_id'] : null, $from, $to);
         $sales = $profit['omzet'];
@@ -152,8 +152,8 @@ class ProfitShareService
             ->where('orders.payment_status', PaymentStatus::Paid->value)
             ->where('orders.status', '!=', OrderStatus::Cancelled->value)
             ->when(filled($filters['outlet_id'] ?? null), fn ($q) => $q->where('orders.outlet_id', $filters['outlet_id']))
-            ->when(filled($filters['from'] ?? null), fn ($q) => $q->where('orders.created_at', '>=', wib_start($filters['from'])))
-            ->when(filled($filters['to'] ?? null), fn ($q) => $q->where('orders.created_at', '<', wib_end($filters['to'])))
+            ->when(filled($filters['from'] ?? null), fn ($q) => $q->where('orders.paid_at', '>=', wib_start($filters['from'])))
+            ->when(filled($filters['to'] ?? null), fn ($q) => $q->where('orders.paid_at', '<', wib_end($filters['to'])))
             ->selectRaw('COALESCE(SUM('.order_item_food_amount_sql().'), 0) as sales')
             ->value('sales');
 

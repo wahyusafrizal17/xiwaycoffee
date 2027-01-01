@@ -116,6 +116,7 @@ class BankAccountTest extends TestCase
                 'spent_on' => now()->toDateString(),
                 'category' => 'sewa',
                 'amount' => 5000,
+                'payment_method' => 'transfer',
                 'notes' => 'Sewa dari rekening',
                 'evidence' => UploadedFile::fake()->image('bukti.jpg'),
             ])

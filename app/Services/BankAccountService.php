@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Enums\BankAccountKind;
 use App\Enums\BankMovementType;
 use App\Enums\OrderStatus;
 use App\Enums\PaymentMethod;
@@ -19,17 +20,17 @@ class BankAccountService
     /** QRIS sebelum rekening dipakai (20-22 Sep 2026) tidak pernah masuk saldo. */
     public const QRIS_START = '2026-09-23';
 
-    public function accountFor(int $outletId): BankAccount
+    public function accountFor(int $outletId, BankAccountKind $kind = BankAccountKind::Main): BankAccount
     {
         return BankAccount::query()->firstOrCreate(
-            ['outlet_id' => $outletId],
-            ['name' => 'Rekening'],
+            ['outlet_id' => $outletId, 'kind' => $kind->value],
+            ['name' => $kind->label()],
         );
     }
 
-    public function balance(int $outletId): float
+    public function balance(int $outletId, BankAccountKind $kind = BankAccountKind::Main): float
     {
-        $account = BankAccount::query()->where('outlet_id', $outletId)->first();
+        $account = BankAccount::query()->where('outlet_id', $outletId)->where('kind', $kind->value)->first();
 
         if (! $account) {
             return 0.0;
@@ -46,8 +47,9 @@ class BankAccountService
         ?string $notes = null,
         ?string $occurredOn = null,
         ?int $userId = null,
+        BankAccountKind $kind = BankAccountKind::Main,
     ): ?BankMovement {
-        return $this->post($outletId, abs($amount), $type, $reference, $notes, $occurredOn, $userId);
+        return $this->post($outletId, abs($amount), $type, $reference, $notes, $occurredOn, $userId, $kind);
     }
 
     public function debit(
@@ -58,8 +60,9 @@ class BankAccountService
         ?string $notes = null,
         ?string $occurredOn = null,
         ?int $userId = null,
+        BankAccountKind $kind = BankAccountKind::Main,
     ): ?BankMovement {
-        return $this->post($outletId, -abs($amount), $type, $reference, $notes, $occurredOn, $userId);
+        return $this->post($outletId, -abs($amount), $type, $reference, $notes, $occurredOn, $userId, $kind);
     }
 
     /**
@@ -129,7 +132,7 @@ class BankAccountService
         });
     }
 
-    public function adjust(int $outletId, float $signedAmount, string $notes, ?string $occurredOn = null): BankMovement
+    public function adjust(int $outletId, float $signedAmount, string $notes, ?string $occurredOn = null, BankAccountKind $kind = BankAccountKind::Main): BankMovement
     {
         if (round($signedAmount, 2) == 0.0) {
             throw ValidationException::withMessages(['amount' => 'Nominal koreksi harus diisi.']);
@@ -146,17 +149,58 @@ class BankAccountService
             null,
             $notes,
             $occurredOn,
+            null,
+            $kind,
         );
     }
 
-    public function setBalance(int $outletId, float $target, string $notes, ?string $occurredOn = null): BankMovement
+    public function setBalance(int $outletId, float $target, string $notes, ?string $occurredOn = null, BankAccountKind $kind = BankAccountKind::Main): BankMovement
     {
-        $difference = round($target - $this->balance($outletId), 2);
+        $difference = round($target - $this->balance($outletId, $kind), 2);
         if ($difference == 0.0) {
             throw ValidationException::withMessages(['balance' => 'Saldo sudah sama dengan nominal ini.']);
         }
 
-        return $this->adjust($outletId, $difference, $notes, $occurredOn);
+        return $this->adjust($outletId, $difference, $notes, $occurredOn, $kind);
+    }
+
+    /**
+     * Uang laci disetor ke bank: Kas Kecil berkurang, Rekening Utama bertambah dengan nominal yang sama.
+     */
+    public function depositCash(int $outletId, float $amount, ?string $notes = null, ?string $occurredOn = null, ?int $userId = null): BankMovement
+    {
+        return DB::transaction(function () use ($outletId, $amount, $notes, $occurredOn, $userId) {
+            $notes = $notes ?: 'Setoran kas kecil ke rekening';
+            $in = $this->credit($outletId, $amount, BankMovementType::CashDeposit, null, $notes, $occurredOn, $userId, BankAccountKind::Main);
+            $this->debit($outletId, $amount, BankMovementType::CashDeposit, $in, $notes, $occurredOn, $userId, BankAccountKind::Petty);
+
+            return $in;
+        });
+    }
+
+    /** Saldo masuk dari pembayaran order: tunai ke Kas Kecil, QRIS/kartu/transfer ke Rekening Utama. */
+    public function recordPayment(Payment $payment, string $orderNumber, int $outletId, ?string $occurredOn = null): ?BankMovement
+    {
+        $method = $payment->method instanceof PaymentMethod ? $payment->method : PaymentMethod::from((string) $payment->method);
+        $kind = BankAccountKind::forPayment($method);
+        if (! $kind) {
+            return null;
+        }
+
+        [$type, $label] = match ($method) {
+            PaymentMethod::Qris => [BankMovementType::Qris, 'Pembayaran QRIS '],
+            PaymentMethod::Cash => [BankMovementType::CashSale, 'Penjualan tunai '],
+            default => [BankMovementType::DigitalPayment, 'Pembayaran '.$method->label().' '],
+        };
+
+        return $this->credit($outletId, (float) $payment->amount, $type, $payment, $label.$orderNumber, $occurredOn, $payment->user_id, $kind);
+    }
+
+    public function forgetPayment(Payment $payment): void
+    {
+        foreach ([BankMovementType::Qris, BankMovementType::CashSale, BankMovementType::DigitalPayment] as $type) {
+            $this->forget($payment, $type);
+        }
     }
 
     protected function post(
@@ -167,6 +211,7 @@ class BankAccountService
         ?string $notes,
         ?string $occurredOn,
         ?int $userId = null,
+        BankAccountKind $kind = BankAccountKind::Main,
     ): ?BankMovement {
         $signedAmount = round($signedAmount, 2);
 
@@ -174,7 +219,7 @@ class BankAccountService
             return null;
         }
 
-        return DB::transaction(function () use ($outletId, $signedAmount, $type, $reference, $notes, $occurredOn, $userId) {
+        return DB::transaction(function () use ($outletId, $signedAmount, $type, $reference, $notes, $occurredOn, $userId, $kind) {
             if ($reference) {
                 $exists = BankMovement::query()
                     ->where('type', $type->value)
@@ -187,7 +232,7 @@ class BankAccountService
                 }
             }
 
-            $account = $this->accountFor($outletId);
+            $account = $this->accountFor($outletId, $kind);
             $account = BankAccount::query()->whereKey($account->id)->lockForUpdate()->first();
             $current = (float) ($account->movements()->latest('id')->value('balance_after') ?? 0);
             $after = round($current + $signedAmount, 2);

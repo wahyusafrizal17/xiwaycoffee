@@ -38,9 +38,9 @@
                 <p class="text-[11px] font-semibold uppercase tracking-[0.16em] text-white/50">Status {{ $o['month_label'] }}</p>
                 <p class="mt-1 text-[13px] text-white/60">
                     @if ($o['is_current'])
-                        Hari ke-{{ $o['elapsed'] }} dari {{ $o['days_in_month'] }} · biaya operasional dihitung {{ $o['elapsed'] }}/{{ $o['days_in_month'] }} bulan
+                        Hari ke-{{ $o['elapsed'] }} dari {{ $o['days_in_month'] }} · biaya operasional dari catatan BOP sejauh ini
                     @else
-                        Bulan penuh · biaya operasional 1 bulan
+                        Bulan penuh · biaya operasional dari catatan BOP
                     @endif
                 </p>
             </div>
@@ -54,7 +54,7 @@
             <div>
                 <p class="text-[12px] text-white/55">Total biaya</p>
                 <p class="mt-1 text-[1.6rem] font-bold leading-tight tabular-nums">{{ money($o['total_cost']) }}</p>
-                <p class="mt-1 text-[11px] text-white/40">HPP {{ money($p['hpp']) }} + biaya ops {{ money($p['operational']) }}</p>
+                <p class="mt-1 text-[11px] text-white/40">HPP {{ money($p['hpp']) }} + BOP tercatat {{ money($p['operational']) }}</p>
             </div>
             <div>
                 <p class="text-[12px] text-white/55">Laba/rugi bersih {{ $o['is_current'] ? 's/d hari ini' : '' }}</p>
@@ -64,12 +64,12 @@
             <div>
                 <p class="text-[12px] text-white/55">Proyeksi akhir bulan</p>
                 <p class="mt-1 text-[1.6rem] font-bold leading-tight tabular-nums {{ ($o['projection'] ?? 0) < 0 ? 'text-[#ff8a8a]' : 'text-[#7ee2a8]' }}">{{ $o['projection'] === null ? '—' : $rp($o['projection']) }}</p>
-                <p class="mt-1 text-[11px] text-white/40">{{ $o['is_current'] ? 'Pace omzet & HPP sekarang − biaya ops penuh' : 'Bulan sudah selesai' }}</p>
+                <p class="mt-1 text-[11px] text-white/40">{{ $o['is_current'] ? 'Pace omzet & HPP − BOP (catatan, minimal anggaran '.money($p['operational_month']).')' : 'Bulan sudah selesai' }}</p>
             </div>
         </div>
     </section>
 
-    <div class="mb-5 grid gap-5 xl:grid-cols-3">
+    <div class="mb-5 grid gap-5 xl:grid-cols-2">
         {{-- 2. Progres BEP --}}
         <div class="dash-card flex flex-col p-6">
             <h3 class="dash-title">Progres BEP</h3>
@@ -101,7 +101,7 @@
             <h3 class="dash-title">Kas</h3>
             <p class="dash-sub">Posisi saat ini</p>
             <div class="mt-4 space-y-2.5 text-[13px]">
-                <div class="flex justify-between gap-3"><span>Saldo rekening</span><b class="tabular-nums text-heading">{{ money($cash['balance']) }}</b></div>
+                <div class="flex justify-between gap-3"><span>Saldo rekening + kas kecil</span><b class="tabular-nums text-heading">{{ money($cash['balance']) }}</b></div>
                 <div class="flex justify-between gap-3"><span>Setoran makanan belum disetor</span><span class="whitespace-nowrap tabular-nums">−{{ money($cash['setoran_outstanding']) }}</span></div>
                 <div class="flex justify-between gap-3"><span>Kewajiban belum dibayar {{ $cash['month_label'] }}</span><span class="whitespace-nowrap tabular-nums">−{{ money($cash['unpaid']) }}</span></div>
                 <div class="flex justify-between gap-3 border-t border-[#ece5dd] pt-2.5 text-[15px] font-bold">
@@ -118,74 +118,93 @@
                 @endif
             </div>
         </div>
-
-        {{-- 5. Bagi hasil / rugi --}}
-        <div class="dash-card flex flex-col p-6">
-            <div class="dash-head">
-                <div>
-                    <h3 class="dash-title">{{ $o['net'] < 0 ? 'Bagi rugi' : 'Bagi hasil' }}</h3>
-                    <p class="dash-sub">Laba bersih {{ $o['is_current'] ? 's/d hari ini' : '' }} × porsi modal</p>
-                </div>
-                <span class="shrink-0 rounded-full px-3 py-1 text-[11px] font-semibold {{ $o['shares_payable'] ? 'bg-[#eaf6ee] text-[#166534]' : 'bg-[#f3eee8] text-[#5f574f]' }}">{{ $o['shares_payable'] ? 'Bisa dibagikan' : 'Belum bisa dibagikan' }}</span>
-            </div>
-            <div class="mt-4 space-y-2">
-                @foreach ($o['shares'] as $share)
-                    <div class="flex items-center justify-between gap-3 rounded-xl bg-[#faf7f3] px-4 py-2.5 text-[13px]">
-                        <span><b class="text-heading">{{ $share['name'] }}</b> <span class="text-muted">· {{ $num($share['percent']) }}%</span></span>
-                        <b class="tabular-nums {{ $share['amount'] < 0 ? 'text-brand' : 'text-heading' }}">{{ $rp($share['amount']) }}</b>
-                    </div>
-                @endforeach
-            </div>
-            <p class="mt-auto pt-4 text-[11px] text-muted">
-                @if ($o['net'] < 0)
-                    Tidak ada uang yang dibagikan; rugi mengurangi modal masing-masing partner.
-                @elseif (! $o['shares_payable'])
-                    Laba ada, tapi saldo aman belum positif. Tahan pembagian sampai kewajiban tertutup.
-                @else
-                    Laba dan saldo aman positif.
-                @endif
-            </p>
-        </div>
     </div>
 
-    {{-- 4. Menu --}}
-    <div class="mb-5 grid gap-5 xl:grid-cols-2">
-        @foreach (['top' => 'Menu terlaris', 'bottom' => 'Menu paling sepi'] as $key => $title)
-            <div class="dash-card overflow-hidden">
-                <div class="px-6 pt-6">
-                    <h3 class="dash-title">{{ $title }}</h3>
-                    <p class="dash-sub">{{ $o['month_label'] }} · laba kotor = omzet − HPP. Tanda merah: laba bersih per gelas minus (setelah biaya ops per gelas).</p>
-                </div>
-                <div class="table-wrap mt-3">
-                    <table class="w-full text-[13px]">
-                        <thead class="bg-[#faf7f3] text-[11px] uppercase tracking-[0.08em] text-[#8a8178]">
-                            <tr>
-                                <th class="px-6 py-2 text-left font-semibold">Menu</th>
-                                <th class="py-2 pl-3 text-right font-semibold">Qty</th>
-                                <th class="py-2 pl-3 text-right font-semibold">Omzet</th>
-                                <th class="py-2 pl-3 text-right font-semibold">Laba kotor</th>
-                                <th class="py-2 pl-3 pr-6 text-right font-semibold">Margin</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            @foreach ($o['menus'][$key] as $row)
-                                <tr class="border-t border-[#f3eee8]">
-                                    <td class="px-6 py-2.5">
-                                        <span class="font-semibold text-heading">{{ $row['name'] }}</span>
-                                        @if (($row['net_per_cup'] ?? 0) < 0)
-                                            <span class="ml-1 rounded-full bg-brand-soft px-2 py-0.5 text-[10px] font-semibold text-brand" title="Laba bersih per gelas">{{ $rp($row['net_per_cup']) }}/gelas</span>
-                                        @endif
-                                    </td>
-                                    <td class="py-2.5 pl-3 text-right tabular-nums">{{ qty($row['qty']) }}</td>
-                                    <td class="py-2.5 pl-3 text-right tabular-nums">{{ money($row['omzet']) }}</td>
-                                    <td class="py-2.5 pl-3 text-right tabular-nums">{{ $rp($row['gross_profit']) }}</td>
-                                    <td class="py-2.5 pl-3 pr-6 text-right tabular-nums">{{ $row['margin'] === null ? '—' : $num($row['margin']).'%' }}</td>
-                                </tr>
-                            @endforeach
-                        </tbody>
-                    </table>
-                </div>
+    {{-- 4. Menu terlaris & jam ramai --}}
+    <div class="mb-5 grid gap-5 xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
+        <div class="dash-card overflow-hidden">
+            <div class="px-6 pt-6">
+                <h3 class="dash-title">Menu terlaris · 10 teratas</h3>
+                <p class="dash-sub">{{ $o['month_label'] }} · laba kotor = omzet − HPP. Tanda merah: laba bersih per gelas minus (setelah biaya ops per gelas).</p>
             </div>
-        @endforeach
+            <div class="table-wrap mt-3">
+                <table class="w-full text-[13px]">
+                    <thead class="bg-[#faf7f3] text-[11px] uppercase tracking-[0.08em] text-[#8a8178]">
+                        <tr>
+                            <th class="w-10 py-2 pl-6 text-left font-semibold">#</th>
+                            <th class="py-2 pl-2 text-left font-semibold">Menu</th>
+                            <th class="py-2 pl-3 text-right font-semibold">Qty</th>
+                            <th class="py-2 pl-3 text-right font-semibold">Omzet</th>
+                            <th class="py-2 pl-3 text-right font-semibold">Laba kotor</th>
+                            <th class="py-2 pl-3 pr-6 text-right font-semibold">Margin</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @forelse ($o['menus']['top'] as $i => $row)
+                            <tr class="border-t border-[#f3eee8]">
+                                <td class="py-2.5 pl-6 tabular-nums">
+                                    <span class="inline-flex h-6 w-6 items-center justify-center rounded-full text-[11px] font-bold {{ $i < 3 ? 'bg-heading text-white' : 'bg-[#f3eee8] text-muted' }}">{{ $i + 1 }}</span>
+                                </td>
+                                <td class="py-2.5 pl-2">
+                                    <span class="font-semibold text-heading">{{ $row['name'] }}</span>
+                                    @if (($row['net_per_cup'] ?? 0) < 0)
+                                        <span class="ml-1 rounded-full bg-brand-soft px-2 py-0.5 text-[10px] font-semibold text-brand" title="Laba bersih per gelas">{{ $rp($row['net_per_cup']) }}/gelas</span>
+                                    @endif
+                                </td>
+                                <td class="py-2.5 pl-3 text-right tabular-nums">{{ qty($row['qty']) }}</td>
+                                <td class="py-2.5 pl-3 text-right tabular-nums">{{ money($row['omzet']) }}</td>
+                                <td class="py-2.5 pl-3 text-right tabular-nums">{{ $rp($row['gross_profit']) }}</td>
+                                <td class="py-2.5 pl-3 pr-6 text-right tabular-nums">{{ $row['margin'] === null ? '—' : $num($row['margin']).'%' }}</td>
+                            </tr>
+                        @empty
+                            <tr><td colspan="6" class="px-6 py-8 text-center text-sm text-muted">Belum ada penjualan.</td></tr>
+                        @endforelse
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        @php
+            $hours = $o['hours'];
+            $hourRows = collect($hours['rows']);
+            $maxAvg = max(0.1, (float) $hourRows->max('avg'));
+            $top3 = $hourRows->filter(fn ($r) => $r['avg'] > 0)->sortByDesc('avg')->take(3)->pluck('hour')->all();
+            $until = fn ($h) => sprintf('%02d.00', $h + 1);
+        @endphp
+        <div class="dash-card flex flex-col p-6">
+            <h3 class="dash-title">Jam ramai</h3>
+            <p class="dash-sub">{{ $o['month_label'] }} · rata-rata order lunas per hari ({{ $hours['days'] }} hari), menurut jam order masuk.</p>
+            @if ($hours['peak'])
+                <div class="mt-4 grid grid-cols-2 gap-2">
+                    <div class="rounded-xl bg-heading px-4 py-3 text-white">
+                        <p class="text-[11px] font-semibold uppercase tracking-[0.08em] text-white/60">Paling ramai</p>
+                        <p class="mt-0.5 text-[17px] font-bold tabular-nums">{{ $hours['peak']['label'] }}–{{ $until($hours['peak']['hour']) }}</p>
+                        <p class="text-[12px] text-white/70">{{ $num($hours['peak']['avg']) }} order/hari</p>
+                    </div>
+                    @if ($hours['quiet'])
+                        <div class="rounded-xl bg-[#f3eee8] px-4 py-3">
+                            <p class="text-[11px] font-semibold uppercase tracking-[0.08em] text-muted">Paling sepi</p>
+                            <p class="mt-0.5 text-[17px] font-bold tabular-nums text-heading">{{ $hours['quiet']['label'] }}–{{ $until($hours['quiet']['hour']) }}</p>
+                            <p class="text-[12px] text-muted">{{ $num($hours['quiet']['avg']) }} order/hari</p>
+                        </div>
+                    @endif
+                </div>
+                <ul class="mt-4 space-y-1.5">
+                    @foreach ($hourRows as $row)
+                        @php $hot = in_array($row['hour'], $top3, true); @endphp
+                        <li class="grid grid-cols-[88px_minmax(0,1fr)_44px] items-center gap-2 text-[12px]">
+                            <span class="tabular-nums {{ $hot ? 'font-semibold text-heading' : 'text-muted' }}">{{ $row['label'] }}–{{ $until($row['hour']) }}</span>
+                            <span class="h-2.5 overflow-hidden rounded-full bg-[#f3eee8]">
+                                <span class="block h-full rounded-full {{ $hot ? 'bg-heading' : 'bg-[#cdbfae]' }}" style="width: {{ round($row['avg'] / $maxAvg * 100, 1) }}%"></span>
+                            </span>
+                            <span class="text-right tabular-nums {{ $hot ? 'font-semibold text-heading' : 'text-muted' }}">{{ $num($row['avg']) }}</span>
+                        </li>
+                    @endforeach
+                </ul>
+                <p class="mt-auto pt-4 text-[12px] text-muted">Siapkan stok &amp; tenaga sebelum jam ramai; tawarkan promo di jam sepi.</p>
+            @else
+                <p class="py-8 text-center text-sm text-muted">Belum ada data.</p>
+            @endif
+        </div>
     </div>
 @endsection

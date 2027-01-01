@@ -37,6 +37,7 @@ class CashierBopTest extends TestCase
                 'spent_on' => now()->toDateString(),
                 'category' => ExpenseCategory::Ingredients->value,
                 'amount' => 50000,
+                'payment_method' => 'transfer',
                 'notes' => 'Tanpa bukti',
             ])
             ->assertSessionHasErrors('evidence');
@@ -73,6 +74,7 @@ class CashierBopTest extends TestCase
                 'spent_on' => now()->toDateString(),
                 'category' => ExpenseCategory::Rent->value,
                 'amount' => 5000,
+                'payment_method' => 'transfer',
                 'notes' => 'Sewa yang salah',
                 'evidence' => UploadedFile::fake()->image('bukti.jpg'),
             ])
@@ -141,6 +143,7 @@ class CashierBopTest extends TestCase
                 'spent_on' => now()->toDateString(),
                 'category' => ExpenseCategory::Electricity->value,
                 'amount' => 1000000,
+                'payment_method' => 'transfer',
                 'notes' => 'Tagihan listrik September 2026',
                 'evidence' => UploadedFile::fake()->image('listrik.jpg'),
             ])
@@ -151,6 +154,7 @@ class CashierBopTest extends TestCase
                 'spent_on' => now()->toDateString(),
                 'category' => ExpenseCategory::Wifi->value,
                 'amount' => 325000,
+                'payment_method' => 'transfer',
                 'evidence' => UploadedFile::fake()->image('wifi.jpg'),
             ])
             ->assertRedirect();
@@ -160,6 +164,7 @@ class CashierBopTest extends TestCase
                 'spent_on' => now()->toDateString(),
                 'category' => ExpenseCategory::Maintenance->value,
                 'amount' => 500000,
+                'payment_method' => 'transfer',
                 'evidence' => UploadedFile::fake()->image('maintenance.jpg'),
             ])
             ->assertRedirect();
@@ -205,6 +210,44 @@ class CashierBopTest extends TestCase
             ->assertOk()
             ->assertSee('Es batu kasir')
             ->assertSee('Sewa dari admin');
+    }
+
+    public function test_bop_page_filters_by_month_by_default(): void
+    {
+        $this->travelTo(\Illuminate\Support\Carbon::parse('2026-12-10 12:00:00', 'Asia/Jakarta'));
+        foreach ([['2026-11-20', 'Gas November', 100000], ['2026-12-05', 'Gas Desember', 250000]] as [$date, $notes, $amount]) {
+            OperatingExpense::query()->create([
+                'outlet_id' => $this->outlet->id,
+                'user_id' => $this->admin->id,
+                'spent_on' => $date,
+                'category' => ExpenseCategory::Gas->value,
+                'amount' => $amount,
+                'notes' => $notes,
+            ]);
+        }
+
+        $this->actingAs($this->admin)
+            ->get(route('reports.expenses'))
+            ->assertOk()
+            ->assertSee('Bulanan')
+            ->assertSee('Total BOP · Desember 2026')
+            ->assertSee('Gas Desember')
+            ->assertDontSee('Gas November')
+            ->assertSee(money(250000));
+
+        $this->actingAs($this->admin)
+            ->get(route('reports.expenses', ['period' => 'month', 'month' => '2026-11']))
+            ->assertOk()
+            ->assertSee('Total BOP · November 2026')
+            ->assertSee('Gas November')
+            ->assertDontSee('Gas Desember');
+
+        // Link lama ?date= tetap jalan sebagai filter harian.
+        $this->actingAs($this->admin)
+            ->get(route('reports.expenses', ['date' => '2026-11-20']))
+            ->assertOk()
+            ->assertSee('Gas November')
+            ->assertDontSee('Gas Desember');
     }
 
     public function test_cashier_cannot_open_other_reports(): void

@@ -27,7 +27,7 @@
             <div>
                 <p class="stat-kicker">HPP + biaya operasional</p>
                 <p class="stat-value">{{ money($hpp + $operational) }}</p>
-                <p class="stat-hint">HPP {{ money($hpp) }} + biaya ops {{ money($operational) }}</p>
+                <p class="stat-hint">HPP {{ money($hpp) }} + BOP tercatat {{ money($operational) }}</p>
             </div>
             <span class="stat-icon bg-[#fff3e8] text-[#ff9f43]">
                 <svg fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M12 8c-2.2 0-4 1.3-4 3s1.8 3 4 3 4 1.3 4 3-1.8 3-4 3m0-12V5m0 14v-2"/></svg>

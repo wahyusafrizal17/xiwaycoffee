@@ -175,7 +175,7 @@
                             <button type="button" class="text-[12px] text-white/55 underline decoration-dotted underline-offset-4">HPP vs biaya operasional</button>
                             <div class="invisible absolute left-0 top-full z-30 mt-2 w-80 max-w-[80vw] rounded-xl bg-white p-4 text-[12px] text-heading opacity-0 shadow-[0_18px_40px_-12px_rgba(0,0,0,.45)] transition group-focus-within:visible group-focus-within:opacity-100 group-hover:visible group-hover:opacity-100">
                                 <div class="flex justify-between gap-3"><span>Biaya operasional (tetap)</span><b class="tabular-nums">{{ money($metrics['ops_fixed']) }}</b></div>
-                                <p class="mt-0.5 text-muted">Dari menu Biaya Operasional: gaji, sewa, listrik, penyusutan mesin, dan lainnya. Dihitung penuh sebulan walau bulan baru berjalan.</p>
+                                <p class="mt-0.5 text-muted">Dari catatan di halaman BOP (gaji, sewa, listrik, dan lainnya), kecuali Bahan Baku yang sudah masuk HPP.</p>
                                 <div class="mt-3 flex justify-between gap-3"><span>HPP bahan (variabel)</span><b class="tabular-nums">{{ money($metrics['ops_variable']) }}</b></div>
                                 <p class="mt-0.5 text-muted">Dari resep tiap menu yang terjual, ikut naik-turun penjualan.</p>
                                 @if ($bep && $bep['is_current'] && $bep['elapsed'] < $bep['days_in_month'])
@@ -194,7 +194,7 @@
                         @endif
                     </div>
                     <a href="{{ route('bank.index') }}" class="border-l border-white/10 p-6 transition hover:bg-white/5 sm:px-8 lg:rounded-br-2xl">
-                        <p class="text-[13px] text-white/60">Saldo rekening</p>
+                        <p class="text-[13px] text-white/60">Saldo rekening + kas kecil</p>
                         <p class="mt-1 text-xl font-semibold tabular-nums {{ $metrics['bank_balance'] < 0 ? 'text-[#ff8a8a]' : 'text-[#7ee2a8]' }}">{{ money($metrics['bank_balance']) }}</p>
                         <p class="mt-1 text-[12px] text-white/40">Saldo saat ini · lihat rekening</p>
                     </a>
@@ -452,7 +452,7 @@
                 <div class="dash-head">
                     <div>
                         <h3 class="dash-title">Operasional cafe</h3>
-                        <p class="dash-sub">Rincian operasional {{ $metrics['ops_label'] }} dari menu Biaya Operasional, terbesar di atas.</p>
+                        <p class="dash-sub">Rincian operasional {{ $metrics['ops_label'] }} dari catatan BOP, terbesar di atas.</p>
                     </div>
                     <span class="dash-icon bg-[#f3eee8] text-heading"><svg fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M12 3l9 5-9 5-9-5 9-5zm-9 9l9 5 9-5M3 16l9 5 9-5"/></svg></span>
                 </div>

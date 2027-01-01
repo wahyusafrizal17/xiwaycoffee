@@ -94,7 +94,7 @@
                         <th>Pelanggan</th>
                         <th>Total</th>
                         <th>Status</th>
-                        <th>Tanggal</th>
+                        <th>Tanggal bayar</th>
                         @unless ($exporting ?? false)
                             <th class="col-actions"></th>
                         @endunless
@@ -151,7 +151,7 @@
                                     —
                                 @endif
                             </td>
-                            <td>{{ $order->created_at?->format('d/m/Y H:i') }}</td>
+                            <td>{{ ($order->paid_at ?? $order->created_at)?->timezone('Asia/Jakarta')->format('d/m/Y H:i') }}</td>
                             @unless ($exporting ?? false)
                                 <td class="col-actions">
                                     <div class="flex items-center justify-end gap-1.5">

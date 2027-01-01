@@ -87,6 +87,7 @@ class DashboardTest extends TestCase
                 'spent_on' => now()->toDateString(),
                 'category' => 'sewa',
                 'amount' => 5000,
+                'payment_method' => 'transfer',
                 'notes' => 'Sewa dashboard',
                 'evidence' => UploadedFile::fake()->image('bukti.jpg'),
             ])

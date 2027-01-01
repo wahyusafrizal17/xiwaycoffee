@@ -18,12 +18,26 @@ use Illuminate\Database\Eloquent\SoftDeletes;
     'channel', 'order_type', 'status', 'payment_status', 'subtotal', 'discount_amount',
     'tax_amount', 'tax_rate', 'service_charge', 'points_redeemed', 'points_value',
     'grand_total', 'guest_count', 'notes', 'contact_phone', 'customer_note', 'confirmed_at', 'arrival_source', 'arrival_source_note', 'estimated_ready_at', 'held_at',
-    'completed_at', 'cancelled_at', 'cancel_reason',
+    'completed_at', 'paid_at', 'cancelled_at', 'cancel_reason',
     'kitchen_printed_at', 'bar_printed_at',
 ])]
 class Order extends Model
 {
     use AppliesFillableAttribute, SoftDeletes;
+
+    protected static function booted(): void
+    {
+        // Catat waktu lunas: laporan pendapatan memakai tanggal bayar, bukan tanggal order dibuat.
+        static::saving(function (Order $order) {
+            $paid = $order->payment_status === PaymentStatus::Paid;
+            if ($paid && $order->paid_at === null) {
+                // Order baru yang langsung lunas dengan tanggal tertentu (impor/seed) ikut tanggal itu.
+                $order->paid_at = (! $order->exists && $order->created_at) ? $order->created_at : now();
+            } elseif (! $paid && $order->isDirty('payment_status')) {
+                $order->paid_at = null;
+            }
+        });
+    }
 
     protected function casts(): array
     {
@@ -43,6 +57,7 @@ class Order extends Model
             'held_at' => 'datetime',
             'confirmed_at' => 'datetime',
             'completed_at' => 'datetime',
+            'paid_at' => 'datetime',
             'cancelled_at' => 'datetime',
             'kitchen_printed_at' => 'datetime',
             'bar_printed_at' => 'datetime',

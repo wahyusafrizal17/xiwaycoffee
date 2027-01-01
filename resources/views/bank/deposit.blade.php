@@ -62,7 +62,7 @@
                                             <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M3 10h18M7 15h1m4 0h1M5 6h14a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2V8a2 2 0 012-2z"/></svg>
                                         </span>
                                         <p class="text-sm font-medium text-heading">Belum ada setoran kas</p>
-                                        <p class="mt-1 text-[13px] text-muted">Catat setelah cash ditransfer ke rekening bank.</p>
+                                        <p class="mt-1 text-[13px] text-muted">Catat saat uang tunai dari laci (Kas Kecil) disetor ke Rekening Utama.</p>
                                         <button type="button" class="btn-add mt-5" @click="formOpen = true">
                                             <svg fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 5v14M5 12h14"/></svg>
                                             Catat setoran
@@ -88,7 +88,7 @@
                         <div class="flex items-start justify-between gap-3">
                             <div>
                                 <h3 class="font-serif text-lg font-semibold text-heading">Catat setoran kas</h3>
-                                <p class="mt-1 text-[13px] text-muted">Setelah cash ditransfer ke rekening bank.</p>
+                                <p class="mt-1 text-[13px] text-muted">Uang tunai dari laci disetor ke bank. Kas Kecil berkurang, Rekening Utama bertambah.</p>
                             </div>
                             <button type="button" class="modal-close" @click="formOpen = false">
                                 <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M6 6l12 12M18 6L6 18"/></svg>

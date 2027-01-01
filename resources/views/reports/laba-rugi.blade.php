@@ -6,7 +6,6 @@
         $s = $summary;
         $p = $s['previous'];
         $pct = fn ($v) => number_format($v, 1, ',', '.').'%';
-        $share = fn ($v) => $s['omzet'] > 0 ? $v / $s['omzet'] * 100 : 0;
         $change = function ($now, $before) {
             if (abs($before) < 1) {
                 return null;
@@ -15,12 +14,6 @@
             return ($now - $before) / abs($before) * 100;
         };
         $netChange = $p ? $change($s['net'], $p['net']) : null;
-        // Bar memakai skala omzet, atau total biaya bila biaya melebihi omzet (rugi).
-        $barBase = max($s['omzet'], $s['hpp'] + $s['operational'], 0.01);
-        $structure = [
-            ['label' => 'HPP', 'amount' => $s['hpp'], 'color' => 'bg-[#c2410c]'],
-            ['label' => 'Biaya operasional', 'amount' => $s['operational'], 'color' => 'bg-heading'],
-        ];
     @endphp
 
     <form method="GET" action="{{ route('reports.laba-rugi') }}" class="mb-5 flex flex-wrap items-end gap-3">
@@ -80,116 +73,26 @@
         </div>
     </section>
 
-    <div class="mb-5 grid items-start gap-5 xl:grid-cols-[1.5fr_1fr]">
-        {{-- Laporan laba rugi --}}
-        <div class="rounded-2xl border border-[#ebe4dc] bg-white p-6">
-            <div class="flex items-end justify-between gap-3">
-                <div>
-                    <h2 class="font-serif text-xl font-semibold text-heading">Laporan laba rugi</h2>
-                    <p class="mt-1 text-[12px] text-muted">{{ $s['label'] }}. Order lunas yang tidak dibatalkan.</p>
-                </div>
-                <p class="text-[11px] font-semibold uppercase tracking-[0.08em] text-muted">% omzet</p>
-            </div>
-
-            @php
-                $line = 'flex items-baseline justify-between gap-4 py-2 text-[13px]';
-                $total = 'flex items-baseline justify-between gap-4 border-t border-[#ebe4dc] py-3 text-[14px] font-semibold text-heading';
-                $section = 'mt-5 text-[11px] font-semibold uppercase tracking-[0.1em] text-muted';
-            @endphp
-
-            <p class="{{ $section }}">Pendapatan</p>
-            <div class="{{ $line }}"><span>Penjualan minuman</span><span class="tabular-nums">{{ money($s['drinks']) }}</span></div>
-            <div class="{{ $line }}"><span>Penjualan makanan titipan</span><span class="tabular-nums">{{ money($s['food_sales']) }}</span></div>
-            @if ($s['service'] != 0)
-                <div class="{{ $line }}"><span>Charge layanan</span><span class="tabular-nums">{{ money($s['service']) }}</span></div>
-            @endif
-            @if ($s['other'] != 0)
-                <div class="{{ $line }}"><span>Penyesuaian (poin, pembulatan)</span><span class="tabular-nums">{{ money($s['other']) }}</span></div>
-            @endif
-            <div class="{{ $total }}"><span>Penjualan kotor</span><span class="tabular-nums">{{ money($s['gross']) }}</span></div>
-            <div class="{{ $line }} text-muted"><span>Dikurangi setoran makanan ke vendor ({{ 100 - (int) config('pos.food_cafe_percent', 10) }}%)</span><span class="tabular-nums">−{{ money($s['setoran']) }}</span></div>
-            @if ($s['service'] + $s['other'] != 0)
-                <div class="{{ $line }} text-muted"><span>Dikurangi charge layanan &amp; penyesuaian (bukan omzet cafe)</span><span class="tabular-nums">−{{ money($s['service'] + $s['other']) }}</span></div>
-            @endif
-            <div class="{{ $total }} !border-heading"><span>Omzet cafe</span><span class="tabular-nums">{{ money($s['omzet']) }}</span></div>
-            <p class="-mt-1 text-[11px] text-muted">Termasuk komisi makanan {{ money($s['commission']) }}. Diskon yang sudah diberikan {{ money($s['discount']) }}.</p>
-
-            <p class="{{ $section }}">HPP (harga pokok penjualan)</p>
-            @forelse (collect($s['categories'])->where('hpp', '>', 0) as $row)
-                <div class="{{ $line }}"><span>{{ $row['name'] }}</span><span class="tabular-nums">{{ money($row['hpp']) }}</span></div>
-            @empty
-                <p class="py-2 text-[13px] text-muted">Belum ada HPP. Isi cost produk agar terhitung.</p>
-            @endforelse
-            <div class="{{ $total }}"><span>Total HPP</span><span class="flex gap-4 tabular-nums"><span class="text-[12px] font-normal text-muted">{{ $pct($share($s['hpp'])) }}</span>{{ money($s['hpp']) }}</span></div>
-
-            <div class="mt-1 flex items-baseline justify-between gap-4 rounded-xl bg-[#f7f3ee] px-4 py-3 text-[15px] font-semibold text-heading">
-                <span>Laba kotor</span><span class="flex gap-4 tabular-nums"><span class="text-[12px] font-normal text-muted">{{ $pct($s['gross_margin']) }}</span>{{ money($s['gross_profit']) }}</span>
-            </div>
-
-            <p class="{{ $section }}">Biaya operasional</p>
-            @foreach ($s['bop_rows'] as $row)
-                <div class="{{ $line }}"><span>{{ $row['label'] }} <span class="text-[11px] text-muted">· {{ $row['note'] }}</span></span><span class="tabular-nums">{{ money($row['total']) }}</span></div>
-            @endforeach
-            <div class="{{ $total }}"><span>Total biaya operasional</span><span class="flex gap-4 tabular-nums"><span class="text-[12px] font-normal text-muted">{{ $pct($share($s['operational'])) }}</span>{{ money($s['operational']) }}</span></div>
-            <p class="-mt-1 text-[11px] text-muted">Dari menu Biaya Operasional{{ $s['cost_months'] < 0.999 ? ', prorata '.number_format($s['cost_months'] * 100, 0, ',', '.').'% bulan (hari berjalan)' : '' }}. Catatan BOP bulan ini {{ money($s['bop_recorded']) }} adalah realisasi kas; bahan baku sudah masuk lewat HPP, jadi tidak dihitung dua kali.</p>
-
-            <div class="mt-4 flex items-baseline justify-between gap-4 rounded-xl px-4 py-4 text-[16px] font-bold {{ $s['net'] < 0 ? 'bg-brand-soft text-brand' : 'bg-[#eaf6ee] text-[#166534]' }}">
-                <span>Laba bersih <span class="ml-1 text-[12px] font-semibold">{{ $s['status'] }}</span></span>
-                <span class="flex gap-4 tabular-nums"><span class="text-[12px] font-medium">{{ $pct($s['net_margin']) }}</span>{{ money($s['net']) }}</span>
-            </div>
-        </div>
-
-        <div class="space-y-5">
-            {{-- Struktur omzet --}}
-            <div class="rounded-2xl border border-[#ebe4dc] bg-white p-6">
-                <h2 class="font-serif text-xl font-semibold text-heading">Ke mana omzet pergi</h2>
-                <p class="mt-1 text-[12px] text-muted">Porsi tiap biaya dari omzet cafe {{ money($s['omzet']) }}.@if ($s['net'] < 0) Total biaya melebihi omzet {{ money(-$s['net']) }}.@endif</p>
-                <div class="mt-5 flex h-3 gap-0.5 overflow-hidden rounded-full bg-[#f3eee8]">
-                    @foreach ($structure as $part)
-                        <div class="h-full {{ $part['color'] }}" style="width: {{ max(0, $part['amount'] / $barBase * 100) }}%"></div>
-                    @endforeach
-                    @if ($s['net'] > 0)
-                        <div class="h-full bg-[#16a34a]" style="width: {{ $s['net'] / $barBase * 100 }}%"></div>
-                    @endif
-                </div>
-                <div class="mt-5 space-y-3 text-[13px]">
-                    @foreach ($structure as $part)
-                        <div class="flex items-center justify-between gap-3">
-                            <span class="flex items-center gap-2"><span class="h-2.5 w-2.5 rounded-full {{ $part['color'] }}"></span>{{ $part['label'] }}</span>
-                            <span class="tabular-nums"><span class="text-muted">{{ $pct($share($part['amount'])) }}</span> · {{ money($part['amount']) }}</span>
-                        </div>
-                    @endforeach
-                    <div class="flex items-center justify-between gap-3 border-t border-[#f0ebe4] pt-3 font-semibold text-heading">
-                        <span class="flex items-center gap-2"><span class="h-2.5 w-2.5 rounded-full {{ $s['net'] < 0 ? 'bg-brand' : 'bg-[#16a34a]' }}"></span>Laba bersih</span>
-                        <span class="tabular-nums {{ $s['net'] < 0 ? 'text-brand' : 'text-[#166534]' }}">{{ $pct($s['net_margin']) }} · {{ money($s['net']) }}</span>
-                    </div>
-                </div>
-            </div>
-
-            {{-- Banding bulan lalu --}}
-            @if ($p)
-                <div class="rounded-2xl border border-[#ebe4dc] bg-white p-6">
-                    <h2 class="font-serif text-xl font-semibold text-heading">Dibanding bulan lalu</h2>
-                    <p class="mt-1 text-[12px] text-muted">{{ $s['label'] }} vs {{ $p['label'] }}.</p>
-                    <table class="mt-4 w-full text-[13px]">
-                        <thead class="text-[11px] uppercase tracking-[0.08em] text-muted">
-                            <tr><th class="pb-2 text-left font-semibold"></th><th class="pb-2 text-right font-semibold">{{ $p['label'] }}</th><th class="pb-2 text-right font-semibold">Ini</th><th class="pb-2 text-right font-semibold">Ubah</th></tr>
-                        </thead>
-                        <tbody>
-                            @foreach ([['Omzet cafe', 'omzet', false], ['HPP', 'hpp', true], ['Biaya operasional', 'operational', true], ['Laba bersih', 'net', false]] as [$name, $key, $cost])
-                                @php $diff = $change($s[$key], $p[$key]); $good = $diff === null ? null : ($cost ? $diff <= 0 : $diff >= 0); @endphp
-                                <tr class="border-t border-[#f3eee8]">
-                                    <td class="py-2.5 font-medium text-heading">{{ $name }}</td>
-                                    <td class="py-2.5 text-right tabular-nums text-muted">{{ money($p[$key]) }}</td>
-                                    <td class="py-2.5 text-right tabular-nums text-heading">{{ money($s[$key]) }}</td>
-                                    <td class="py-2.5 text-right tabular-nums font-semibold {{ $good === null ? 'text-muted' : ($good ? 'text-[#166534]' : 'text-brand') }}">{{ $diff === null ? '—' : ($diff >= 0 ? '+' : '−').$pct(abs($diff)) }}</td>
-                                </tr>
-                            @endforeach
-                        </tbody>
-                    </table>
-                </div>
-            @endif
-        </div>
+    {{-- Laba rugi bulan lalu (kiri) vs bulan ini (kanan), dengan susunan baris yang sama --}}
+    @php
+        $both = array_filter([$p, $s]);
+        $hppNames = collect($both)
+            ->flatMap(fn ($month) => collect($month['categories'])->where('hpp', '>', 0)->pluck('name'))
+            ->unique()
+            ->sortBy(fn ($name) => collect($s['categories'])->search(fn ($row) => $row['name'] === $name) === false ? PHP_INT_MAX : collect($s['categories'])->search(fn ($row) => $row['name'] === $name))
+            ->values()
+            ->all();
+        $layout = [
+            'service' => collect($both)->contains(fn ($month) => $month['service'] != 0),
+            'other' => collect($both)->contains(fn ($month) => $month['other'] != 0),
+            'hpp' => $hppNames,
+        ];
+    @endphp
+    <div class="mb-5 grid items-start gap-5 xl:grid-cols-2">
+        @if ($p)
+            @include('reports._laba-rugi-statement', ['s' => $p, 'current' => false, 'compare' => null, 'layout' => $layout])
+        @endif
+        @include('reports._laba-rugi-statement', ['s' => $s, 'current' => true, 'compare' => $p, 'layout' => $layout])
     </div>
 
     {{-- Per kategori --}}

@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Enums\BankAccountKind;
 use App\Enums\OrderStatus;
 use App\Enums\PaymentStatus;
 use App\Enums\TableStatus;
@@ -148,7 +149,16 @@ class DashboardService
             'ops_hpp' => $opsHpp,
             'ops_fixed' => $operational,
             'ops_variable' => $opsHpp,
-            'expense_groups' => $this->expenseGroups($months, $operational),
+            'expense_groups' => collect($this->recordedOperational($outletId, $opsRange['from'], $opsRange['to'])['rows'])
+                ->filter(fn (array $row) => $row['total'] > 0)
+                ->sortByDesc('total')
+                ->map(fn (array $row) => [
+                    'label' => $row['label'],
+                    'amount' => $row['total'],
+                    'percent' => $operational > 0 ? (int) round($row['total'] / $operational * 100) : 0,
+                ])
+                ->values()
+                ->all(),
             'net' => $net,
             'share_base' => $shareBase,
             'shares' => $this->shares->split($shareBase, $this->shares->partners()),
@@ -204,8 +214,8 @@ class DashboardService
             ->where('orders.payment_status', PaymentStatus::Paid->value)
             ->where('orders.status', '!=', OrderStatus::Cancelled->value)
             ->when($outletId, fn ($q) => $q->where('orders.outlet_id', $outletId))
-            ->where('orders.created_at', '>=', wib_start($range['from']))
-            ->where('orders.created_at', '<', wib_end($range['to']))
+            ->where('orders.paid_at', '>=', wib_start($range['from']))
+            ->where('orders.paid_at', '<', wib_end($range['to']))
             ->selectRaw("COALESCE(categories.name, 'Lainnya') as name")
             ->selectRaw('SUM(order_items.quantity) as qty')
             ->selectRaw("SUM({$net}) as sales")
@@ -237,19 +247,11 @@ class DashboardService
         $hpp = round(array_sum(array_column($categories, 'hpp')), 2);
         $grossProfit = round($omzet - $hpp, 2);
 
-        // Biaya operasional dari modul Biaya Operasional; catatan BOP hanya ditampilkan sebagai realisasi kas.
-        $bopRows = collect(bop_items())
-            ->map(fn (array $item) => [
-                'label' => $item['name'],
-                'total' => round($item['monthly'] * $costMonths, 2),
-                'note' => bop_period_label($item['period']).($item['period'] === 'once' ? ' · disusutkan '.$item['lifetime'].' bulan' : ''),
-            ])
-            ->filter(fn (array $row) => $row['total'] > 0)
-            ->sortByDesc('total')
-            ->values()
-            ->all();
-        $operational = round(array_sum(array_column(bop_items(), 'monthly')) * $costMonths, 2);
-        $recordedBop = round((float) $this->shares->summarize($filters)['expenses']->sum('amount'), 2);
+        $bop = $this->recordedOperational($outletId, $range['from'], $range['to']);
+        $bopRows = $bop['rows'];
+        $operational = $bop['total'];
+        $ingredientsBop = $bop['ingredients'];
+        $recordedBop = $bop['recorded'];
         $netProfit = round($grossProfit - $operational, 2);
 
         $previous = null;
@@ -279,6 +281,7 @@ class DashboardService
             'gross_margin' => $omzet > 0 ? round($grossProfit / $omzet * 100, 1) : 0.0,
             'bop_rows' => $bopRows,
             'bop_recorded' => $recordedBop,
+            'bop_ingredients' => $ingredientsBop,
             'operational' => $operational,
             'net' => $netProfit,
             'net_margin' => $omzet > 0 ? round($netProfit / $omzet * 100, 1) : 0.0,
@@ -363,13 +366,19 @@ class DashboardService
         return round($gross - (float) $food['setoran'], 2);
     }
 
-    /** Saldo rekening saat ini, sama dengan halaman Keuangan → Rekening. */
+    /** Total saldo Rekening Utama + Kas Kecil saat ini, sama dengan halaman Keuangan → Rekening. */
     public function bankBalance(?int $outletId): float
     {
         $bank = app(BankAccountService::class);
-        $outlets = $outletId ? [$outletId] : BankAccount::query()->pluck('outlet_id')->all();
+        $outlets = $outletId ? [$outletId] : BankAccount::query()->distinct()->pluck('outlet_id')->all();
+        $total = 0.0;
+        foreach ($outlets as $id) {
+            foreach (BankAccountKind::cases() as $kind) {
+                $total += $bank->balance((int) $id, $kind);
+            }
+        }
 
-        return round(array_sum(array_map(fn ($id) => $bank->balance((int) $id), $outlets)), 2);
+        return round($total, 2);
     }
 
     /**
@@ -402,30 +411,53 @@ class DashboardService
     }
 
     /**
-     * Rincian biaya operasional per baris di modul Biaya Operasional, untuk periode sepanjang $months bulan.
-     *
-     * @return list<array{label: string, amount: float, percent: int}>
-     */
-    protected function expenseGroups(float $months, float $total): array
-    {
-        return collect(bop_items())
-            ->map(fn (array $item) => [
-                'label' => $item['name'],
-                'amount' => round($item['monthly'] * $months, 2),
-                'percent' => $total > 0 ? (int) round($item['monthly'] * $months / $total * 100) : 0,
-            ])
-            ->filter(fn (array $row) => $row['amount'] > 0)
-            ->sortByDesc('amount')
-            ->values()
-            ->all();
-    }
-
-    /**
      * Laba/rugi bersih periode (tanggal WIB):
-     * omzet (minuman setelah diskon + komisi makanan) − HPP snapshot − biaya operasional prorata hari.
+     * omzet (minuman setelah diskon + komisi makanan) − HPP snapshot − biaya operasional dari catatan BOP.
      *
      * @return array{omzet: float, drinks: float, commission: float, hpp: float, months: float, operational_month: float, operational: float, net: float}
      */
+    /**
+     * Biaya operasional = catatan di halaman BOP pada periode (tanggal WIB), kecuali Bahan Baku
+     * (bahan baku sudah masuk lewat HPP resep, supaya tidak terhitung dua kali).
+     * Satu sumber untuk Laba Rugi, dashboard, dan bagi hasil.
+     *
+     * @return array{rows: list<array{label: string, total: float, note: string}>, total: float, ingredients: float, recorded: float}
+     */
+    public function recordedOperational(?int $outletId, string $from, string $to): array
+    {
+        $expenses = \App\Models\OperatingExpense::query()
+            ->when($outletId, fn ($q) => $q->where('outlet_id', $outletId))
+            ->whereDate('spent_on', '>=', $from)
+            ->whereDate('spent_on', '<=', $to)
+            ->get(['category', 'amount']);
+        $isIngredient = fn ($expense) => $expense->category === \App\Enums\ExpenseCategory::Ingredients;
+
+        // Semua kategori tampil (walau 0) dengan urutan tetap, supaya periode yang dibandingkan sejajar.
+        // Iuran (kategori lama) hanya tampil kalau ada catatannya.
+        $byCategory = $expenses->reject($isIngredient)->groupBy(fn ($expense) => $expense->category?->value ?? \App\Enums\ExpenseCategory::Other->value);
+        $rows = collect(\App\Enums\ExpenseCategory::cases())
+            ->reject(fn ($category) => $category === \App\Enums\ExpenseCategory::Ingredients)
+            ->map(function ($category) use ($byCategory) {
+                $group = $byCategory->get($category->value, collect());
+
+                return [
+                    'label' => $category->label(),
+                    'total' => round((float) $group->sum('amount'), 2),
+                    'note' => $group->count() ? $group->count().' catatan' : '',
+                ];
+            })
+            ->reject(fn (array $row) => $row['total'] == 0 && $row['label'] === \App\Enums\ExpenseCategory::Dues->label())
+            ->values()
+            ->all();
+
+        return [
+            'rows' => $rows,
+            'total' => round(array_sum(array_column($rows, 'total')), 2),
+            'ingredients' => round((float) $expenses->filter($isIngredient)->sum('amount'), 2),
+            'recorded' => round((float) $expenses->sum('amount'), 2),
+        ];
+    }
+
     public function periodProfit(?int $outletId, string $from, string $to): array
     {
         $filters = ['outlet_id' => $outletId, 'from' => $from, 'to' => $to];
@@ -433,9 +465,10 @@ class DashboardService
         $commission = (float) $this->excludeCancelledFood($this->reports->foodSetoran($filters), $filters)['commission'];
         $omzet = round($drinks + $commission, 2);
         $hpp = $this->salesHpp($outletId, ['from' => $from, 'to' => $to]);
+        // Anggaran bulanan (menu HPP & Biaya) hanya untuk proyeksi; biaya yang dihitung = catatan BOP.
         $monthly = (float) array_sum(array_column(bop_items(), 'monthly'));
         $months = $this->costMonths($from, $to);
-        $operational = round($monthly * $months, 2);
+        $operational = $this->recordedOperational($outletId, $from, $to)['total'];
 
         return [
             'omzet' => $omzet,
@@ -487,7 +520,8 @@ class DashboardService
         $net = $profit['net'];
         $projection = match (true) {
             $elapsed === 0 => null,
-            $isCurrent && $elapsed < $daysInMonth => round(($profit['omzet'] - $profit['hpp']) / $elapsed * $daysInMonth - $profit['operational_month'], 2),
+            // Biaya ops akhir bulan: catatan BOP sejauh ini, atau anggaran bulanan bila catatan belum sampai anggaran.
+            $isCurrent && $elapsed < $daysInMonth => round(($profit['omzet'] - $profit['hpp']) / $elapsed * $daysInMonth - max($profit['operational'], $profit['operational_month']), 2),
             default => $net,
         };
         $tolerance = max(1, $totalCost * self::BEP_TOLERANCE);
@@ -519,7 +553,8 @@ class DashboardService
             'payment_gap' => round($payments['total'] - $gross, 2),
             'gross' => $gross,
             'payment_total' => $payments['total'],
-            'menus' => $this->menuPerformance($outletId, $monthRange),
+            'menus' => $this->menuPerformance($outletId, $monthRange, 10),
+            'hours' => $this->arrivalHours($outletId, $monthRange),
             'shares' => $this->shares->split($net, $partners),
             'shares_payable' => $net > 0 && $cash['safe'] > 0,
         ];
@@ -586,8 +621,8 @@ class DashboardService
             ->where('orders.payment_status', PaymentStatus::Paid->value)
             ->where('orders.status', '!=', OrderStatus::Cancelled->value)
             ->when($outletId, fn ($q) => $q->where('orders.outlet_id', $outletId))
-            ->where('orders.created_at', '>=', wib_start($range['from']))
-            ->where('orders.created_at', '<', wib_end($range['to']))
+            ->where('orders.paid_at', '>=', wib_start($range['from']))
+            ->where('orders.paid_at', '<', wib_end($range['to']))
             ->whereRaw("({$amount}) > 0")
             ->groupBy('order_items.product_id', 'order_items.name')
             ->selectRaw("order_items.product_id, order_items.name, SUM(order_items.quantity) as qty, SUM({$amount}) as sales")
@@ -658,7 +693,7 @@ class DashboardService
      *
      * @return array{top: list<array>, bottom: list<array>, rows: list<array>}
      */
-    public function menuPerformance(?int $outletId, array $range): array
+    public function menuPerformance(?int $outletId, array $range, int $limit = 5): array
     {
         $net = order_item_net_total_sql();
         $sold = OrderItem::query()
@@ -667,8 +702,8 @@ class DashboardService
             ->where('orders.payment_status', PaymentStatus::Paid->value)
             ->where('orders.status', '!=', OrderStatus::Cancelled->value)
             ->when($outletId, fn ($q) => $q->where('orders.outlet_id', $outletId))
-            ->where('orders.created_at', '>=', wib_start($range['from']))
-            ->where('orders.created_at', '<', wib_end($range['to']))
+            ->where('orders.paid_at', '>=', wib_start($range['from']))
+            ->where('orders.paid_at', '<', wib_end($range['to']))
             ->whereNotNull('order_items.product_id')
             ->groupBy('order_items.product_id')
             ->selectRaw("order_items.product_id, SUM(order_items.quantity) as qty, SUM({$net}) as omzet, SUM(order_items.quantity * COALESCE(order_items.unit_cost, products.cost, 0)) as hpp")
@@ -694,7 +729,7 @@ class DashboardService
             })
             ->values();
 
-        $top = $rows->sortBy([['qty', 'desc'], ['omzet', 'desc']])->take(5)->values();
+        $top = $rows->sortBy([['qty', 'desc'], ['omzet', 'desc']])->take($limit)->values();
         // Menu sedikit (≤ 10): daftar paling sepi boleh beririsan dengan terlaris supaya tidak kosong.
         $pool = $rows->count() > 10 ? $rows->reject(fn ($row) => $top->contains('name', $row['name'])) : $rows;
         $bottom = $pool->sortBy([['qty', 'asc'], ['name', 'asc']])->take(5)->values();
@@ -711,8 +746,8 @@ class DashboardService
             ->where('orders.payment_status', PaymentStatus::Paid->value)
             ->where('orders.status', '!=', OrderStatus::Cancelled->value)
             ->when($outletId, fn ($q) => $q->where('orders.outlet_id', $outletId))
-            ->where('orders.created_at', '>=', wib_start($range['from']))
-            ->where('orders.created_at', '<', wib_end($range['to']))
+            ->where('orders.paid_at', '>=', wib_start($range['from']))
+            ->where('orders.paid_at', '<', wib_end($range['to']))
             ->selectRaw('COALESCE(SUM(order_items.quantity * COALESCE(order_items.unit_cost, products.cost, 0)), 0) as total')
             ->value('total'), 2);
     }
@@ -790,9 +825,9 @@ class DashboardService
             ->when($outletId, fn ($q) => $q->where('orders.outlet_id', $outletId))
             ->where('orders.payment_status', PaymentStatus::Paid->value)
             ->where('orders.status', '!=', OrderStatus::Cancelled->value)
-            ->where('orders.created_at', '>=', wib_start($from))
-            ->where('orders.created_at', '<', wib_end($to))
-            ->selectRaw("orders.created_at as at, ({$amount}) as amount")
+            ->where('orders.paid_at', '>=', wib_start($from))
+            ->where('orders.paid_at', '<', wib_end($to))
+            ->selectRaw("orders.paid_at as at, ({$amount}) as amount")
             ->get();
 
         // Dikelompokkan per tanggal WIB, bukan tanggal UTC di database.
@@ -819,8 +854,8 @@ class DashboardService
             ->leftJoin('categories', 'categories.id', '=', 'products.category_id')
             ->when($outletId, fn ($q) => $q->where('orders.outlet_id', $outletId))
             ->where('orders.payment_status', PaymentStatus::Paid->value)
-            ->where('orders.created_at', '>=', wib_start($range['from']))
-            ->where('orders.created_at', '<', wib_end($range['to']))
+            ->where('orders.paid_at', '>=', wib_start($range['from']))
+            ->where('orders.paid_at', '<', wib_end($range['to']))
             ->when($kind === 'drink', fn ($q) => $q->whereRaw("categories.name IN ({$drinkNames})"))
             ->when($kind === 'food', fn ($q) => $q->where(function ($q) use ($drinkNames) {
                 $q->whereNull('categories.name')->orWhereRaw("categories.name NOT IN ({$drinkNames})");
@@ -844,8 +879,8 @@ class DashboardService
             ->when($outletId, fn ($q) => $q->where('outlet_id', $outletId))
             ->where('payment_status', PaymentStatus::Paid->value)
             ->where('status', '!=', OrderStatus::Cancelled->value)
-            ->where('created_at', '>=', wib_start($range['from']))
-            ->where('created_at', '<', wib_end($range['to']))
+            ->where('paid_at', '>=', wib_start($range['from']))
+            ->where('paid_at', '<', wib_end($range['to']))
             ->whereNotNull('arrival_source')
             ->where('arrival_source', '!=', '')
             ->selectRaw('arrival_source, COUNT(*) as qty')
@@ -875,8 +910,8 @@ class DashboardService
             ->when($outletId, fn ($q) => $q->where('orders.outlet_id', $outletId))
             ->where('orders.payment_status', PaymentStatus::Paid->value)
             ->where('orders.status', '!=', OrderStatus::Cancelled->value)
-            ->where('orders.created_at', '>=', wib_start($range['from']))
-            ->where('orders.created_at', '<', wib_end($range['to']))
+            ->where('orders.paid_at', '>=', wib_start($range['from']))
+            ->where('orders.paid_at', '<', wib_end($range['to']))
             ->selectRaw('payments.method, SUM(payments.amount) as total')
             ->groupBy('payments.method')
             ->pluck('total', 'method');
@@ -894,7 +929,7 @@ class DashboardService
     }
 
     /**
-     * Order lunas yang tidak dibatalkan, pada tanggal order yang sama dengan kartu lain.
+     * Order lunas yang tidak dibatalkan, menurut tanggal bayar (paid_at) — sama dengan kartu lain.
      */
     public function validOrders(?int $outletId, array $range)
     {
@@ -902,8 +937,8 @@ class DashboardService
             ->when($outletId, fn ($q) => $q->where('outlet_id', $outletId))
             ->where('payment_status', PaymentStatus::Paid->value)
             ->where('status', '!=', OrderStatus::Cancelled->value)
-            ->where('created_at', '>=', wib_start($range['from']))
-            ->where('created_at', '<', wib_end($range['to']));
+            ->where('paid_at', '>=', wib_start($range['from']))
+            ->where('paid_at', '<', wib_end($range['to']));
     }
 
     /**
@@ -929,8 +964,8 @@ class DashboardService
             ->where('orders.payment_status', PaymentStatus::Paid->value)
             ->where('orders.status', '!=', OrderStatus::Cancelled->value)
             ->when(filled($filters['outlet_id'] ?? null), fn ($q) => $q->where('orders.outlet_id', $filters['outlet_id']))
-            ->when(filled($filters['from'] ?? null), fn ($q) => $q->where('orders.created_at', '>=', wib_start($filters['from'])))
-            ->when(filled($filters['to'] ?? null), fn ($q) => $q->where('orders.created_at', '<', wib_end($filters['to'])))
+            ->when(filled($filters['from'] ?? null), fn ($q) => $q->where('orders.paid_at', '>=', wib_start($filters['from'])))
+            ->when(filled($filters['to'] ?? null), fn ($q) => $q->where('orders.paid_at', '<', wib_end($filters['to'])))
             ->selectRaw('COALESCE(SUM('.order_item_drink_amount_sql().'), 0) as sales, COALESCE(SUM('.order_item_drink_cups_sql().'), 0) as cups')
             ->first();
 

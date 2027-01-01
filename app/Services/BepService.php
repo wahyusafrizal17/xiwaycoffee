@@ -89,7 +89,7 @@ class BepService
      */
     protected function averages(?int $outletId, Carbon $today): array
     {
-        $first = (clone $this->dashboard->validOrders($outletId, ['from' => '2000-01-01', 'to' => $today->toDateString()]))->min('created_at');
+        $first = (clone $this->dashboard->validOrders($outletId, ['from' => '2000-01-01', 'to' => $today->toDateString()]))->min('paid_at');
         if (! $first) {
             return [
                 'since' => null, 'days' => 0, 'months' => 0.0, 'estimate' => true,
@@ -142,8 +142,8 @@ class BepService
             ->where('orders.payment_status', PaymentStatus::Paid->value)
             ->where('orders.status', '!=', OrderStatus::Cancelled->value)
             ->when($outletId, fn ($q) => $q->where('orders.outlet_id', $outletId))
-            ->where('orders.created_at', '>=', wib_start($range['from']))
-            ->where('orders.created_at', '<', wib_end($range['to']))
+            ->where('orders.paid_at', '>=', wib_start($range['from']))
+            ->where('orders.paid_at', '<', wib_end($range['to']))
             ->whereIn('categories.name', drink_category_names())
             ->where('products.excluded_from_ops', false)
             ->selectRaw('SUM(order_items.quantity) as qty, SUM(order_items.quantity * products.price) as price, SUM(order_items.quantity * products.cost) as hpp')

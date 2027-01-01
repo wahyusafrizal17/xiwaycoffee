@@ -78,8 +78,8 @@ class InvestorController extends Controller
             ->leftJoin('bundles', 'bundles.id', '=', 'order_items.bundle_id')
             ->where('orders.payment_status', PaymentStatus::Paid->value)
             ->when($outletId, fn ($q) => $q->where('orders.outlet_id', $outletId))
-            ->whereYear('orders.created_at', $year)
-            ->whereMonth('orders.created_at', $month)
+            ->whereYear('orders.paid_at', $year)
+            ->whereMonth('orders.paid_at', $month)
             ->selectRaw('COALESCE(SUM('.order_item_drink_amount_sql().'), 0) as sales')
             ->value('sales');
     }

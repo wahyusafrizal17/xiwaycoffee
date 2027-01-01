@@ -10,6 +10,12 @@ enum ExpensePaymentMethod: string
     case Card = 'card';
     case Ewallet = 'ewallet';
 
+    /** Pilihan di form BOP. Card & E-Wallet tetap ada hanya untuk data lama. */
+    public static function selectable(): array
+    {
+        return [self::Cash, self::Transfer, self::Qris];
+    }
+
     public function label(): string
     {
         return match ($this) {

@@ -26,14 +26,14 @@ class ReportController extends Controller
         $rows = $this->reports->sales($filters);
 
         return $this->respond('reports.sales', $request, $filters, $rows, [
-            ['No. Order', 'Outlet', 'Pelanggan', 'Total', 'Status', 'Tanggal'],
+            ['No. Order', 'Outlet', 'Pelanggan', 'Total', 'Status', 'Tanggal Bayar'],
         ], fn ($order) => [
             $order->order_number,
             $order->outlet?->name,
             $order->customer?->name ?? 'Walk-in',
             $order->grand_total,
             $order->status?->label() ?? $order->status?->value,
-            $order->created_at?->format('d/m/Y H:i'),
+            ($order->paid_at ?? $order->created_at)?->timezone('Asia/Jakarta')->format('d/m/Y H:i'),
         ], 'sales', [
             'stats' => $this->reports->salesStats($filters),
             'period' => $range['period'],

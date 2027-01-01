@@ -62,6 +62,55 @@ class LabaRugiTest extends TestCase
             ->assertSee('Sewa');
     }
 
+    public function test_operational_cost_comes_from_recorded_bop_without_ingredients(): void
+    {
+        $month = now('Asia/Jakarta')->format('Y-m');
+        $day = now('Asia/Jakarta')->toDateString();
+        $expense = fn (ExpenseCategory $category, int $amount) => OperatingExpense::query()->create([
+            'outlet_id' => $this->outlet->id,
+            'user_id' => $this->admin->id,
+            'spent_on' => $day,
+            'category' => $category->value,
+            'amount' => $amount,
+        ]);
+        $expense(ExpenseCategory::Salary, 4000000);
+        $expense(ExpenseCategory::Salary, 500000);
+        $expense(ExpenseCategory::Electricity, 750000);
+        $expense(ExpenseCategory::Ingredients, 2000000);
+        // Bulan lain tidak ikut.
+        OperatingExpense::query()->create([
+            'outlet_id' => $this->outlet->id, 'user_id' => $this->admin->id,
+            'spent_on' => now('Asia/Jakarta')->subMonthNoOverflow()->startOfMonth()->toDateString(),
+            'category' => ExpenseCategory::Rent->value, 'amount' => 999000,
+        ]);
+
+        $s = app(\App\Services\DashboardService::class)->incomeStatement($this->outlet->id, $month, false);
+
+        $this->assertEquals(5250000, $s['operational']);
+        $this->assertEquals(2000000, $s['bop_ingredients']);
+        $rows = collect($s['bop_rows'])->keyBy('label');
+        $this->assertEquals(4500000, $rows['Gaji']['total']);
+        $this->assertSame('2 catatan', $rows['Gaji']['note']);
+        $this->assertEquals(750000, $rows['Listrik']['total']);
+        $this->assertFalse($rows->has('Bahan Baku'));
+        // Semua kategori tampil walau 0, urutan tetap mengikuti kategori BOP; Iuran (lama) hanya kalau ada.
+        $this->assertEquals(0, $rows['Sewa']['total']);
+        $this->assertSame('', $rows['Sewa']['note']);
+        $this->assertFalse($rows->has('Iuran'));
+        $expected = collect(ExpenseCategory::cases())
+            ->reject(fn ($c) => in_array($c, [ExpenseCategory::Ingredients, ExpenseCategory::Dues], true))
+            ->map->label()->values()->all();
+        $this->assertSame($expected, array_column($s['bop_rows'], 'label'));
+        $this->assertEquals(round($s['gross_profit'] - 5250000, 2), $s['net']);
+
+        $this->actingAsAtOutlet($this->admin)
+            ->get(route('reports.laba-rugi', ['month' => $month]))
+            ->assertOk()
+            ->assertSee(money(4500000))
+            ->assertSee(money(5250000))
+            ->assertSee('tidak dihitung di sini karena sudah masuk lewat HPP');
+    }
+
     public function test_sidebar_has_single_bop_and_laba_rugi_link(): void
     {
         $html = $this->actingAsAtOutlet($this->admin)

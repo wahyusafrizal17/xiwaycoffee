@@ -63,9 +63,12 @@ class OrderController extends Controller
             ->where('created_at', '>=', wib_start($range['from']))
             ->where('created_at', '<', wib_end($range['to']));
 
-        $paid = (clone $counted)
+        // Omzet menurut tanggal bayar, sama dengan dashboard & laporan.
+        $paid = Order::query()
             ->where('payment_status', PaymentStatus::Paid->value)
-            ->where('status', '!=', OrderStatus::Cancelled->value);
+            ->where('status', '!=', OrderStatus::Cancelled->value)
+            ->where('paid_at', '>=', wib_start($range['from']))
+            ->where('paid_at', '<', wib_end($range['to']));
 
         return view('orders.index', [
             'orders' => $orders,

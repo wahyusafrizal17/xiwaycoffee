@@ -128,7 +128,7 @@
                             <th>
                                 <select form="expense-filters" class="col-filter" name="payment_method" onchange="this.form.submit()">
                                     <option value="">Semua</option>
-                                    @foreach ($paymentMethods as $method)
+                                    @foreach ($filterPaymentMethods as $method)
                                         <option value="{{ $method->value }}" @selected(($filters['payment_method'] ?? '') === $method->value)>{{ $method->label() }}</option>
                                     @endforeach
                                 </select>
@@ -238,13 +238,14 @@
                                 @error('amount')<p class="mt-1 text-sm text-red-600" x-show="serverFormError" x-cloak>{{ $message }}</p>@enderror
                             </div>
                             <div>
-                                <label class="label">Metode pembayaran <span class="font-normal text-muted">(opsional)</span></label>
-                                <select class="input" name="payment_method" x-model="form.payment_method">
-                                    <option value="">—</option>
+                                <label class="label">Metode pembayaran</label>
+                                <select class="input" name="payment_method" x-model="form.payment_method" required>
+                                    <option value="" disabled>Pilih metode</option>
                                     @foreach ($paymentMethods as $method)
                                         <option value="{{ $method->value }}">{{ $method->label() }}</option>
                                     @endforeach
                                 </select>
+                                <p class="mt-1 text-[12px] text-muted" x-show="form.payment_method" x-text="form.payment_method === 'cash' ? 'Dipotong dari Kas Kecil (uang laci).' : 'Dipotong dari Rekening Utama.'"></p>
                                 @error('payment_method')<p class="mt-1 text-sm text-red-600" x-show="serverFormError" x-cloak>{{ $message }}</p>@enderror
                             </div>
                             <div class="sm:col-span-2">

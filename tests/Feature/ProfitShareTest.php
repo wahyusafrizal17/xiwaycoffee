@@ -59,6 +59,7 @@ class ProfitShareTest extends TestCase
                 'spent_on' => now()->toDateString(),
                 'category' => 'sewa',
                 'amount' => 10000,
+                'payment_method' => 'transfer',
                 'notes' => 'Sewa bulan ini',
                 'evidence' => UploadedFile::fake()->image('bukti.jpg'),
             ])

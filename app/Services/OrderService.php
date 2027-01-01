@@ -2,7 +2,6 @@
 
 namespace App\Services;
 
-use App\Enums\BankMovementType;
 use App\Enums\OrderChannel;
 use App\Enums\OrderStatus;
 use App\Enums\OrderType;
@@ -511,16 +510,13 @@ class OrderService
             // Semua item bisa saja sudah disajikan selama order ditahan.
             $order = $this->syncOrderFromItems($order->fresh(['items']));
 
-            if ($method === PaymentMethod::Qris) {
-                app(BankAccountService::class)->credit(
-                    (int) $order->outlet_id,
-                    (float) $paymentRow->amount,
-                    BankMovementType::Qris,
-                    $paymentRow,
-                    'Pembayaran QRIS '.$order->order_number,
-                    now('Asia/Jakarta')->toDateString(),
-                );
-            }
+            // Tunai masuk Kas Kecil, QRIS/kartu/transfer masuk Rekening Utama.
+            app(BankAccountService::class)->recordPayment(
+                $paymentRow,
+                (string) $order->order_number,
+                (int) $order->outlet_id,
+                now('Asia/Jakarta')->toDateString(),
+            );
 
             return $order->fresh(['items', 'payments', 'customer', 'table']);
         });
@@ -613,8 +609,8 @@ class OrderService
 
             $this->transition($order, OrderStatus::Cancelled, $reason);
 
-            foreach ($order->payments()->where('method', PaymentMethod::Qris->value)->get() as $payment) {
-                app(BankAccountService::class)->forget($payment, BankMovementType::Qris);
+            foreach ($order->payments()->get() as $payment) {
+                app(BankAccountService::class)->forgetPayment($payment);
             }
 
             if ($order->table_id) {

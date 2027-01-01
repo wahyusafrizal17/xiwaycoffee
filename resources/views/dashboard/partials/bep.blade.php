@@ -11,7 +11,7 @@
         'red' => ['bar' => 'bg-brand', 'box' => 'bg-brand-soft text-brand'],
     ];
     $steps = [
-        ['label' => 'Saldo rekening', 'from' => 0, 'to' => $cf['balance'], 'value' => $cf['balance'], 'kind' => 'total'],
+        ['label' => 'Rekening + kas kecil', 'from' => 0, 'to' => $cf['balance'], 'value' => $cf['balance'], 'kind' => 'total'],
         ['label' => 'Setoran makanan belum disetor', 'from' => $cf['balance'] - $cf['setoran_outstanding'], 'to' => $cf['balance'], 'value' => -$cf['setoran_outstanding'], 'kind' => 'minus'],
         ['label' => 'Saldo milik cafe', 'from' => 0, 'to' => $cf['own'], 'value' => $cf['own'], 'kind' => 'total'],
         ['label' => 'Sisa operasional belum dibayar', 'from' => $cf['own'] - $cf['unpaid'], 'to' => $cf['own'], 'value' => -$cf['unpaid'], 'kind' => 'minus'],
