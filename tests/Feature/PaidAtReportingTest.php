@@ -81,20 +81,26 @@ class PaidAtReportingTest extends TestCase
         // Produk titipan mitra (punya komisi) = makanan yang disetor.
         $this->sellableProduct->update(['consignment_commission' => 2000]);
 
-        // Tutup buku setoran 31 Okt: order dibuat 31 Okt, dibayar 1 Nov tetap milik Oktober (sudah disetor).
-        $order = $this->holdThenPay('2026-10-31 21:00', '2026-11-01 11:00');
+        // Tutup buku setoran 31 Des: order dibuat 31 Des, dibayar 1 Jan tetap milik Desember (sudah disetor).
+        $order = $this->holdThenPay('2026-12-31 21:00', '2027-01-01 11:00');
         $reports = app(ReportService::class);
 
-        $oct = $reports->foodSetoran(['outlet_id' => $this->outlet->id, 'from' => '2026-10-01', 'to' => '2026-10-31']);
-        $nov = $reports->foodSetoran(['outlet_id' => $this->outlet->id, 'from' => '2026-11-01', 'to' => '2026-11-30']);
-        $this->assertGreaterThan(0, $oct['sales'], 'order contoh harus berisi makanan');
-        $this->assertEquals(0, (float) $nov['sales']);
+        $dec = $reports->foodSetoran(['outlet_id' => $this->outlet->id, 'from' => '2026-12-01', 'to' => '2026-12-31']);
+        $jan = $reports->foodSetoran(['outlet_id' => $this->outlet->id, 'from' => '2027-01-01', 'to' => '2027-01-31']);
+        $this->assertGreaterThan(0, $dec['sales'], 'order contoh harus berisi makanan');
+        $this->assertEquals(0, (float) $jan['sales']);
+
+        // Selisih bulan yang sudah tutup buku (misalnya kelebihan setor November) tidak dibawa ke Januari.
+        $this->holdThenPay('2026-11-20 12:00', '2026-11-20 12:05');
+        $carry = $reports->foodSetoranCarryBefore($this->outlet->id, '2027-01-01');
+        $this->assertSame([], $carry['months']);
+        $this->assertEquals(0.0, $carry['total']);
 
         // Sesudah tutup buku: ikut tanggal bayar.
-        $late = $this->holdThenPay('2026-11-30 21:00', '2026-12-01 10:00');
-        $nov = $reports->foodSetoran(['outlet_id' => $this->outlet->id, 'from' => '2026-11-01', 'to' => '2026-11-30']);
-        $dec = $reports->foodSetoran(['outlet_id' => $this->outlet->id, 'from' => '2026-12-01', 'to' => '2026-12-31']);
-        $this->assertEquals(0, (float) $nov['sales']);
-        $this->assertGreaterThan(0, (float) $dec['sales']);
+        $this->holdThenPay('2027-01-31 21:00', '2027-02-01 10:00');
+        $jan = $reports->foodSetoran(['outlet_id' => $this->outlet->id, 'from' => '2027-01-01', 'to' => '2027-01-31']);
+        $feb = $reports->foodSetoran(['outlet_id' => $this->outlet->id, 'from' => '2027-02-01', 'to' => '2027-02-28']);
+        $this->assertEquals(0, (float) $jan['sales']);
+        $this->assertGreaterThan(0, (float) $feb['sales']);
     }
 }

@@ -441,11 +441,12 @@ class ReportService
      */
     /**
      * Setoran sampai tanggal ini dianggap tutup buku: sisa/kelebihan periode itu tidak dibawa lagi.
-     * Default 31 Okt 2026 (kelebihan Sep & kurang Okt sudah diselesaikan). Bisa diubah lewat setting.
+     * Default 31 Des 2026: setoran Sep–Des sudah diselesaikan, kelebihan/sisa bulan itu tidak dibawa lagi.
+     * Bisa diubah lewat setting.
      */
     public function foodSetoranClosedUntil(?int $outletId = null): ?string
     {
-        $value = setting('food_setoran_closed_until', '2026-10-31', $outletId);
+        $value = setting('food_setoran_closed_until', '2026-12-31', $outletId);
 
         return filled($value) ? (string) $value : null;
     }
