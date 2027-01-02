@@ -24,6 +24,7 @@ class DatabaseSeeder extends Seeder
                 WorkShiftSeeder::class,
                 NovemberRosterSeeder::class,
                 DecemberRosterSeeder::class,
+                JanuaryRosterSeeder::class,
             ]);
         });
     }
